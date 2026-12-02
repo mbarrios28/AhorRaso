@@ -12,6 +12,11 @@ import { dashboardRepository } from '../data/dashboard.repository';
 import { savingsRepository, SavingsGoalWithSimulation } from '@/features/savings';
 import { alertsRepository, AlertBanner, BudgetAlertTriggered } from '@/features/alerts';
 import { analyticsRepository, ConsumptionAnalysisReport } from '@/features/analytics';
+import {
+  gamificationRepository,
+  GamificationSummary,
+  GamificationBanner,
+} from '@/features/gamification';
 
 /**
  * Pantalla principal del Dashboard Financiero (RF-008 / HU-04).
@@ -25,6 +30,7 @@ export function DashboardScreen() {
   const [analyticsReport, setAnalyticsReport] = useState<ConsumptionAnalysisReport | null>(
     null
   );
+  const [gamification, setGamification] = useState<GamificationSummary | null>(null);
 
   // useFocusEffect se ejecuta cada vez que el usuario vuelve a la pantalla
   // Garantiza RNF-003: carga síncrona inmediata desde SQLite local en < 50 ms.
@@ -51,6 +57,10 @@ export function DashboardScreen() {
         // 5. Resumen analítico de patrones y recomendaciones (HU-09 / RF-012 / RF-013)
         const report = analyticsRepository.getConsumptionReport(DEV_USER_ID);
         setAnalyticsReport(report);
+
+        // 6. Resumen de gamificación y micro-recompensas (HU-12 / RF-019)
+        const gamificationSummary = gamificationRepository.syncAndGetSummary(DEV_USER_ID);
+        setGamification(gamificationSummary);
       } catch (e) {
         console.error('Error al actualizar datos del dashboard:', e);
       }
@@ -101,6 +111,9 @@ export function DashboardScreen() {
             </Text>
           </View>
         </View>
+
+        {/* Banner Motivacional y Micro-recompensas (HU-12 / RF-019) */}
+        <GamificationBanner summary={gamification} />
 
         {/* Banner de Alertas Críticas de Presupuesto (DSV-01 / RF-011) */}
         {budgetAlerts.length > 0 && (

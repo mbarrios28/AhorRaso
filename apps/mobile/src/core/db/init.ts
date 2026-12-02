@@ -255,6 +255,19 @@ export function initDatabase(): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_ai_cache_user ON ai_cache (user_id);
+
+    -- Tabla: user_achievements (HU-12 / RF-019: Insignias y Micro-recompensas)
+    CREATE TABLE IF NOT EXISTS user_achievements (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      badge_code TEXT NOT NULL,
+      unlocked_at TEXT NOT NULL,
+      notified INTEGER DEFAULT 0 NOT NULL CHECK (notified IN (0, 1)),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_user_achievements_user ON user_achievements (user_id, unlocked_at DESC);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_user_achievements_unique ON user_achievements (user_id, badge_code);
   `);
 
   // Existing installations may predate the nullable columns in the Drizzle schema.

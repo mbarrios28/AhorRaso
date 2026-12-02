@@ -333,3 +333,26 @@ export const debts = sqliteTable(
 
 export type Debt = typeof debts.$inferSelect;
 
+// ==========================================
+// 13. TABLA: user_achievements (HU-12 / RF-019: Gamificación y Recompensas)
+// ==========================================
+export const userAchievements = sqliteTable(
+  'user_achievements',
+  {
+    id: text('id').primaryKey(), // UUID cliente
+    userId: text('user_id').notNull(),
+    badgeCode: text('badge_code').notNull(),
+    unlockedAt: text('unlocked_at').notNull(), // ISO-8601 UTC
+    notified: integer('notified').default(0).notNull(), // 0 = false, 1 = true
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    index('idx_user_achievements_user').on(table.userId, table.unlockedAt),
+    uniqueIndex('idx_user_achievements_unique').on(table.userId, table.badgeCode),
+  ]
+);
+
+export type UserAchievement = typeof userAchievements.$inferSelect;
+export type InsertUserAchievement = typeof userAchievements.$inferInsert;
+
+

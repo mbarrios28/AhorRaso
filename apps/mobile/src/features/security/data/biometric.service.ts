@@ -1,13 +1,13 @@
-import * as LocalAuthentication from 'expo-local-authentication';
-import * as SecureStore from 'expo-secure-store';
+import type * as LocalAuthenticationModule from 'expo-local-authentication';
+import type * as SecureStoreModule from 'expo-secure-store';
 import type { PinValidationResult } from './pin.service';
 import { pinService } from './pin.service';
-import { biometricBinding } from './biometric-binding';
+import type { biometricBinding as BiometricBindingType } from './biometric-binding';
 
 const BIOMETRIC_PREFERENCE_KEY = 'ahorraso.local-biometric.enabled.v1';
 
 type LocalAuthenticationApi = Pick<
-  typeof LocalAuthentication,
+  typeof LocalAuthenticationModule,
   | 'hasHardwareAsync'
   | 'isEnrolledAsync'
   | 'supportedAuthenticationTypesAsync'
@@ -19,6 +19,53 @@ interface SecureStorage {
   setItemAsync(key: string, value: string): Promise<void>;
 }
 
+type SecureStoreApi = SecureStorage &
+  Partial<Pick<typeof SecureStoreModule, 'canUseBiometricAuthentication'>>;
+
+const memoryPreferenceStore = new Map<string, string>();
+
+const unavailableAuthentication: LocalAuthenticationApi = {
+  hasHardwareAsync: async () => false,
+  isEnrolledAsync: async () => false,
+  supportedAuthenticationTypesAsync: async () => [],
+  authenticateAsync: async () => ({ success: false, error: 'not_available' }),
+};
+
+const fallbackSecureStorage: SecureStorage = {
+  getItemAsync: async (key: string) => memoryPreferenceStore.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => {
+    memoryPreferenceStore.set(key, value);
+  },
+};
+
+function loadLocalAuthentication(): LocalAuthenticationApi | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('expo-local-authentication') as LocalAuthenticationApi;
+  } catch {
+    return null;
+  }
+}
+
+function loadSecureStore(): SecureStoreApi | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('expo-secure-store') as SecureStoreApi;
+  } catch {
+    return null;
+  }
+}
+
+function loadBiometricBinding(): typeof BiometricBindingType | undefined {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require('./biometric-binding') as { biometricBinding: typeof BiometricBindingType })
+      .biometricBinding;
+  } catch {
+    return undefined;
+  }
+}
+
 interface PinAccess {
   hasPin(): Promise<boolean>;
   validatePin(pin: string): Promise<PinValidationResult>;
@@ -28,13 +75,13 @@ interface BiometricServiceOptions {
   authentication?: LocalAuthenticationApi;
   storage?: SecureStorage;
   pinAccess?: PinAccess;
-  binding?: typeof biometricBinding;
+  binding?: typeof BiometricBindingType;
 }
 
 export interface BiometricAvailability {
   hardwareAvailable: boolean;
   enrolled: boolean;
-  authenticationTypes: LocalAuthentication.AuthenticationType[];
+  authenticationTypes: LocalAuthenticationModule.AuthenticationType[];
   error: boolean;
 }
 
@@ -64,7 +111,7 @@ export type BiometricDisableResult =
   | { status: 'not-configured' }
   | { status: 'error' };
 
-function isCancellationError(error: LocalAuthentication.LocalAuthenticationError): boolean {
+function isCancellationError(error: LocalAuthenticationModule.LocalAuthenticationError): boolean {
   return (
     error === 'user_cancel' ||
     error === 'app_cancel' ||
@@ -77,12 +124,13 @@ export class BiometricService {
   private readonly authentication: LocalAuthenticationApi;
   private readonly storage: SecureStorage;
   private readonly pinAccess: PinAccess;
-  private readonly binding?: typeof biometricBinding;
+  private readonly binding?: typeof BiometricBindingType;
   private authenticationInFlight = false;
 
   constructor(options: BiometricServiceOptions = {}) {
-    this.authentication = options.authentication ?? LocalAuthentication;
-    this.storage = options.storage ?? SecureStore;
+    this.authentication =
+      options.authentication ?? loadLocalAuthentication() ?? unavailableAuthentication;
+    this.storage = options.storage ?? loadSecureStore() ?? fallbackSecureStorage;
     this.pinAccess = options.pinAccess ?? pinService;
     this.binding = options.binding;
   }
@@ -113,9 +161,17 @@ export class BiometricService {
   async isUsable(): Promise<boolean> {
     const availability = await this.getAvailability();
     try {
-      return availability.hardwareAvailable && availability.enrolled &&
+      const secureStore = loadSecureStore();
+      const storeSupportsBiometrics =
+        typeof secureStore?.canUseBiometricAuthentication === 'function'
+          ? secureStore.canUseBiometricAuthentication()
+          : false;
+      return (
+        availability.hardwareAvailable &&
+        availability.enrolled &&
         availability.authenticationTypes.length > 0 &&
-        SecureStore.canUseBiometricAuthentication();
+        storeSupportsBiometrics
+      );
     } catch {
       return false;
     }
@@ -232,4 +288,4 @@ export class BiometricService {
   }
 }
 
-export const biometricService = new BiometricService({ binding: biometricBinding });
+export const biometricService = new BiometricService({ binding: loadBiometricBinding() });

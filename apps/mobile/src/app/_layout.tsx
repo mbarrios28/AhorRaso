@@ -101,6 +101,10 @@ export default function RootLayout() {
             name="debts"
             options={{ animation: 'slide_from_right' }}
           />
+          <Stack.Screen
+            name="achievements"
+            options={{ animation: 'slide_from_right' }}
+          />
         </Stack>
       </View>
     </SecurityProvider>
