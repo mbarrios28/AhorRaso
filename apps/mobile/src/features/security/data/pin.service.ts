@@ -1,10 +1,15 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import * as Crypto from 'expo-crypto';
-import type * as SecureStoreModule from 'expo-secure-store';
 import { derivePinVerifier } from './pin-kdf';
 import { CredentialKdfUnavailableError } from './kdf-error';
 import { measureAuthPhase, recordAuthPhase } from './auth-performance';
+import {
+  isNativeSecureStoreAvailable,
+  loadOptionalSecureStore,
+} from './native-modules';
 import { AUTH_DEADLINE_MS } from './session';
+
+export { isNativeSecureStoreAvailable };
 
 const PIN_RECORD_KEY = 'ahorraso.local-pin.record.v1';
 const PIN_SECRET_KEY = 'ahorraso.local-pin.secret.v1';
@@ -39,19 +44,6 @@ const fallbackPinStorage: PinStorage = {
     memoryPinStore.delete(key);
   },
 };
-
-function loadSecureStore(): PinStorage | null {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    return require('expo-secure-store') as typeof SecureStoreModule;
-  } catch {
-    return null;
-  }
-}
-
-export function isNativeSecureStoreAvailable(): boolean {
-  return loadSecureStore() !== null;
-}
 
 type DeriveVerifier = (
   pin: string,
@@ -145,7 +137,7 @@ export class PinService {
   private operationQueue: Promise<void> = Promise.resolve();
 
   constructor(options: PinServiceOptions = {}) {
-    this.storage = options.storage ?? loadSecureStore() ?? fallbackPinStorage;
+    this.storage = options.storage ?? loadOptionalSecureStore() ?? fallbackPinStorage;
     this.randomBytes = options.randomBytes ?? Crypto.getRandomBytesAsync;
     this.deriveVerifier = options.deriveVerifier ?? derivePinVerifier;
     this.now = options.now ?? Date.now;

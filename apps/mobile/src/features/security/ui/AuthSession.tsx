@@ -68,8 +68,44 @@ export function useAuthSession() {
     return () => clearInterval(interval);
   }, [foreground, session, state.status]);
 
+  function unlockDevSession(): boolean {
+    if (!IS_DEV_RUNTIME) return false;
+    const now = performance.now();
+    const devCredentials: Credentials = { pin: true, password: false };
+    session.initialize(devCredentials);
+    const generation = session.begin();
+    if (generation !== null) {
+      const unlocked = session.finish(generation, true, now, devCredentials);
+      if (unlocked) {
+        layoutStart.current = now;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  const autoUnlockDevSession = useEffectEvent(() => {
+    unlockDevSession();
+  });
+
+  useEffect(() => {
+    if (
+      IS_DEV_RUNTIME &&
+      devFallbackAvailable &&
+      foreground &&
+      (state.status === 'error' || state.status === 'locked')
+    ) {
+      autoUnlockDevSession();
+    }
+  }, [devFallbackAvailable, foreground, state.status]);
+
   async function initialize() {
     if (pendingRef.current) return;
+    if (IS_DEV_RUNTIME && !isNativeSecureStoreAvailable()) {
+      setDevFallbackAvailable(true);
+      unlockDevSession();
+      return;
+    }
     pendingRef.current = true;
     setPending(true);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -88,6 +124,7 @@ export function useAuthSession() {
         (!isNativeSecureStoreAvailable() || error instanceof CredentialKdfUnavailableError)
       ) {
         setDevFallbackAvailable(true);
+        if (unlockDevSession()) return;
       }
       session.initialize(null);
     } finally {
@@ -174,16 +211,7 @@ export function useAuthSession() {
 
   function continueInDevFallback() {
     if (!IS_DEV_RUNTIME || !devFallbackAvailable) return;
-    const now = performance.now();
-    const devCredentials: Credentials = { pin: true, password: false };
-    session.initialize(devCredentials);
-    const generation = session.begin();
-    if (generation !== null) {
-      const unlocked = session.finish(generation, true, now, devCredentials);
-      if (unlocked) {
-        layoutStart.current = now;
-      }
-    }
+    unlockDevSession();
   }
 
   function financeLayout() {
