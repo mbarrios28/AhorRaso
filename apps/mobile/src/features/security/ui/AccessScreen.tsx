@@ -70,8 +70,27 @@ export function AccessScreen({ auth }: { auth: ReturnType<typeof useAuthSession>
         {auth.state.status === 'initializing' && <ActivityIndicator color={colors.primary} />}
         {auth.state.status === 'error' && (
           <>
-            <Text style={styles.text}>No se pudo iniciar la verificación de seguridad en este dispositivo.</Text>
-            <Button title="Reintentar" disabled={auth.pending} onPress={() => void auth.initialize()} />
+            {auth.devFallbackAvailable ? (
+              <>
+                <Text style={styles.devNotice}>
+                  Modo desarrollo: este Development Build no incluye los módulos nativos de
+                  seguridad (ExpoSecureStore / AhorRasoPinKdf). Puedes ingresar al Dashboard con
+                  almacenamiento temporal en memoria.
+                </Text>
+                <Button
+                  title="Continuar al Dashboard"
+                  color={colors.primary}
+                  disabled={auth.pending}
+                  onPress={auth.continueInDevFallback}
+                />
+                <Button title="Reintentar" disabled={auth.pending} onPress={() => void auth.initialize()} />
+              </>
+            ) : (
+              <>
+                <Text style={styles.text}>No se pudo iniciar la verificación de seguridad en este dispositivo.</Text>
+                <Button title="Reintentar" disabled={auth.pending} onPress={() => void auth.initialize()} />
+              </>
+            )}
           </>
         )}
         {credentials && method === 'biometric' && (
@@ -127,6 +146,20 @@ export function AccessScreen({ auth }: { auth: ReturnType<typeof useAuthSession>
             {!setup && !recover && credentials.password && (
               <Button title="Olvidé mi PIN" disabled={auth.pending} onPress={() => { clear(); setRecover(true); }} />
             )}
+            {auth.devFallbackAvailable && (
+              <>
+                <Text style={styles.devNotice}>
+                  Modo desarrollo: ExpoSecureStore no está en este binario nativo; el PIN se guarda
+                  temporalmente en memoria.
+                </Text>
+                <Button
+                  title="Continuar al Dashboard (modo desarrollo)"
+                  color={colors.primary}
+                  disabled={auth.pending}
+                  onPress={auth.continueInDevFallback}
+                />
+              </>
+            )}
           </>
         )}
         {auth.pending && credentials && <ActivityIndicator color={colors.primary} />}
@@ -141,6 +174,7 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, justifyContent: 'center', padding: spacing.xl, gap: spacing.base },
   title: { ...typography.titleLarge, color: colors.ink },
   text: { ...typography.bodyMedium, color: colors.ink2 },
+  devNotice: { ...typography.bodySmall, color: colors.ink3 },
   input: { color: colors.ink, backgroundColor: colors.surface3, padding: spacing.md, borderRadius: radius.sm },
   option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });

@@ -4,7 +4,8 @@ import { AppState } from 'react-native';
 import { biometricService } from '../data/biometric.service';
 import { configureAccessPin, localAccountService, recoverPin } from '../data/local-account.service';
 import { assertCredentialKdfAvailable, getNativeInteractionAge } from '../data/pin-kdf';
-import { pinService } from '../data/pin.service';
+import { CredentialKdfUnavailableError } from '../data/kdf-error';
+import { isNativeSecureStoreAvailable, pinService } from '../data/pin.service';
 import { AUTH_DEADLINE_MS, LocalSession } from '../data/session';
 import type { Credentials } from '../data/session';
 import { recordAuthPhase } from '../data/auth-performance';
@@ -31,12 +32,17 @@ async function loadCredentials(): Promise<Credentials> {
   return { pin: pin.value, password: password.status === 'fulfilled' && password.value };
 }
 
+const IS_DEV_RUNTIME = typeof __DEV__ !== 'undefined' && __DEV__;
+
 export function useAuthSession() {
   const [session] = useState(() => new LocalSession());
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
+  const [devFallbackAvailable, setDevFallbackAvailable] = useState(
+    () => IS_DEV_RUNTIME && !isNativeSecureStoreAvailable()
+  );
   const pendingRef = useRef(false);
   const layoutStart = useRef<number | null>(null);
 
@@ -76,7 +82,13 @@ export function useAuthSession() {
         }),
       ]);
       session.initialize(credentials);
-    } catch {
+    } catch (error) {
+      if (
+        IS_DEV_RUNTIME &&
+        (!isNativeSecureStoreAvailable() || error instanceof CredentialKdfUnavailableError)
+      ) {
+        setDevFallbackAvailable(true);
+      }
       session.initialize(null);
     } finally {
       clearTimeout(timer);
@@ -160,6 +172,20 @@ export function useAuthSession() {
     }
   }
 
+  function continueInDevFallback() {
+    if (!IS_DEV_RUNTIME || !devFallbackAvailable) return;
+    const now = performance.now();
+    const devCredentials: Credentials = { pin: true, password: false };
+    session.initialize(devCredentials);
+    const generation = session.begin();
+    if (generation !== null) {
+      const unlocked = session.finish(generation, true, now, devCredentials);
+      if (unlocked) {
+        layoutStart.current = now;
+      }
+    }
+  }
+
   function financeLayout() {
     if (layoutStart.current !== null) {
       recordAuthPhase('credential-to-finance-layout', layoutStart.current);
@@ -168,7 +194,8 @@ export function useAuthSession() {
   }
 
   return {
-    state, foreground, pending, message, authenticate, initialize, financeLayout,
+    state, foreground, pending, message, devFallbackAvailable, authenticate, initialize,
+    continueInDevFallback, financeLayout,
     security: {
       lock: session.lock,
       activity: () => session.activity(performance.now()),

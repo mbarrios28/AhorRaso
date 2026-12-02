@@ -49,6 +49,10 @@ function loadSecureStore(): PinStorage | null {
   }
 }
 
+export function isNativeSecureStoreAvailable(): boolean {
+  return loadSecureStore() !== null;
+}
+
 type DeriveVerifier = (
   pin: string,
   secret: string,
