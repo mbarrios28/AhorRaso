@@ -1,6 +1,6 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import * as Crypto from 'expo-crypto';
-import * as SecureStore from 'expo-secure-store';
+import type * as SecureStoreModule from 'expo-secure-store';
 import { derivePinVerifier } from './pin-kdf';
 import { CredentialKdfUnavailableError } from './kdf-error';
 import { measureAuthPhase, recordAuthPhase } from './auth-performance';
@@ -26,6 +26,27 @@ interface PinStorage {
   getItemAsync(key: string): Promise<string | null>;
   setItemAsync(key: string, value: string): Promise<void>;
   deleteItemAsync(key: string): Promise<void>;
+}
+
+const memoryPinStore = new Map<string, string>();
+
+const fallbackPinStorage: PinStorage = {
+  getItemAsync: async (key: string) => memoryPinStore.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => {
+    memoryPinStore.set(key, value);
+  },
+  deleteItemAsync: async (key: string) => {
+    memoryPinStore.delete(key);
+  },
+};
+
+function loadSecureStore(): PinStorage | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('expo-secure-store') as typeof SecureStoreModule;
+  } catch {
+    return null;
+  }
 }
 
 type DeriveVerifier = (
@@ -120,7 +141,7 @@ export class PinService {
   private operationQueue: Promise<void> = Promise.resolve();
 
   constructor(options: PinServiceOptions = {}) {
-    this.storage = options.storage ?? SecureStore;
+    this.storage = options.storage ?? loadSecureStore() ?? fallbackPinStorage;
     this.randomBytes = options.randomBytes ?? Crypto.getRandomBytesAsync;
     this.deriveVerifier = options.deriveVerifier ?? derivePinVerifier;
     this.now = options.now ?? Date.now;

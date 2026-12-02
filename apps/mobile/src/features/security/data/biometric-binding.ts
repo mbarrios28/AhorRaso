@@ -1,4 +1,15 @@
-import * as SecureStore from 'expo-secure-store';
+import type * as SecureStoreModule from 'expo-secure-store';
+
+type SecureStoreBindingApi = Pick<typeof SecureStoreModule, 'getItemAsync' | 'setItemAsync'>;
+
+function loadSecureStore(): SecureStoreBindingApi | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('expo-secure-store') as SecureStoreBindingApi;
+  } catch {
+    return null;
+  }
+}
 
 const key = 'ahorraso.local-biometric.binding.v1';
 const options = {
@@ -9,9 +20,15 @@ const options = {
 
 export const biometricBinding = {
   async enable() {
-    await SecureStore.setItemAsync(key, 'authorized', options);
+    const secureStore = loadSecureStore();
+    if (!secureStore) {
+      throw new Error('SecureStore native module is unavailable');
+    }
+    await secureStore.setItemAsync(key, 'authorized', options);
   },
   async verify() {
-    return (await SecureStore.getItemAsync(key, options)) === 'authorized';
+    const secureStore = loadSecureStore();
+    if (!secureStore) return false;
+    return (await secureStore.getItemAsync(key, options)) === 'authorized';
   },
 };
