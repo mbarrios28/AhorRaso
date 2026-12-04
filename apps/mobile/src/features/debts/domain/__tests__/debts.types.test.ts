@@ -17,9 +17,11 @@ describe('validación de deudas', () => {
     });
   });
 
-  it('admite tasa y pago mínimo cero si se ingresan explícitamente', () => {
+  it('admite tasa y cuota mínima cero si se ingresan explícitamente, y tasa vacía como cero', () => {
     expect(createDebtSchema.parse({ ...valid, annualInterestRateBps: '0', minimumPaymentCents: '0,00' }))
       .toMatchObject({ annualInterestRateBps: 0, minimumPaymentCents: 0 });
+    expect(createDebtSchema.parse({ ...valid, annualInterestRateBps: '   ' }))
+      .toMatchObject({ annualInterestRateBps: 0 });
   });
 
   it.each([
@@ -32,7 +34,6 @@ describe('validación de deudas', () => {
     ['outstandingBalanceCents', 'Infinity'],
     ['outstandingBalanceCents', '90071992547409.92'],
     ['outstandingBalanceCents', '1.000,00'],
-    ['annualInterestRateBps', ''],
     ['annualInterestRateBps', '-0.01'],
     ['annualInterestRateBps', '1e2'],
     ['annualInterestRateBps', '1.2 %'],

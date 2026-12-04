@@ -84,7 +84,7 @@ export function DebtsScreen() {
         ) : (
           <>
             <Text style={styles.secondary}>
-              Cubre primero los pagos mínimos exigidos. Luego destina el dinero adicional a la primera deuda.
+              Cubre primero las cuotas mínimas mensuales de tus deudas. Luego destina el dinero adicional a la primera deuda.
             </Text>
             {ordered.map((debt, index) => (
               <View key={debt.id} style={[styles.card, index === 0 && styles.priority]}>
@@ -94,7 +94,7 @@ export function DebtsScreen() {
                 <Text style={typography.labelLarge}>{debt.name}</Text>
                 <Text style={styles.secondary}>Saldo pendiente  S/ {formatDebtDecimal(debt.outstandingBalanceCents)}</Text>
                 <Text style={styles.secondary}>Tasa anual  {formatDebtDecimal(debt.annualInterestRateBps)} %</Text>
-                <Text style={styles.secondary}>Pago mínimo  S/ {formatDebtDecimal(debt.minimumPaymentCents)}</Text>
+                <Text style={styles.secondary}>Cuota mínima mensual  S/ {formatDebtDecimal(debt.minimumPaymentCents)}</Text>
               </View>
             ))}
           </>

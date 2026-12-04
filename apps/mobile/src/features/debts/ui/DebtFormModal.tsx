@@ -15,12 +15,27 @@ import { ZodError } from 'zod';
 import { colors, radius, spacing, typography } from '@/core/theme';
 import type { CreateDebtInput } from '../domain/types';
 
-const fields = [
+const fields: {
+  key: keyof CreateDebtInput;
+  label: string;
+  placeholder: string;
+  hint?: string;
+}[] = [
   { key: 'name', label: 'Nombre de la deuda', placeholder: 'Ej. Préstamo personal' },
   { key: 'outstandingBalanceCents', label: 'Saldo pendiente (S/)', placeholder: '0,00' },
-  { key: 'annualInterestRateBps', label: 'Tasa anual (%)', placeholder: '0,00' },
-  { key: 'minimumPaymentCents', label: 'Pago mínimo (S/)', placeholder: '0,00' },
-] as const;
+  {
+    key: 'annualInterestRateBps',
+    label: 'Tasa de interés anual (%)',
+    placeholder: 'Opcional (0 % por defecto)',
+    hint: 'Si no la conoces o es 0 %, puedes dejarlo vacío.',
+  },
+  {
+    key: 'minimumPaymentCents',
+    label: 'Cuota mínima mensual (S/)',
+    placeholder: 'Opcional (0,00 por defecto)',
+    hint: 'Monto que pagas cada mes. Si no tiene cuota fija, déjalo vacío.',
+  },
+];
 
 type FieldErrors = Partial<Record<keyof CreateDebtInput, string>>;
 
@@ -46,8 +61,15 @@ export function DebtFormModal({ onSave, onClose }: DebtFormModalProps) {
     setErrors({});
     setSaveError(false);
 
+    // Si los campos opcionales están vacíos, se envía '0' por defecto
+    const payload: CreateDebtInput = {
+      ...values,
+      annualInterestRateBps: values.annualInterestRateBps.trim() || '0',
+      minimumPaymentCents: values.minimumPaymentCents.trim() || '0',
+    };
+
     try {
-      onSave(values);
+      onSave(payload);
     } catch (error) {
       submitted.current = false;
       if (error instanceof ZodError) {
@@ -71,9 +93,10 @@ export function DebtFormModal({ onSave, onClose }: DebtFormModalProps) {
         <KeyboardAvoidingView style={styles.safeArea} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
             <Text accessibilityRole="header" style={typography.titleLarge}>Registrar deuda</Text>
-            {fields.map(({ key, label, placeholder }) => (
+            {fields.map(({ key, label, placeholder, hint }) => (
               <View key={key} style={styles.field}>
                 <Text style={typography.labelLarge}>{label}</Text>
+                {hint && <Text style={styles.hint}>{hint}</Text>}
                 <TextInput
                   accessibilityLabel={label}
                   style={[styles.input, errors[key] && styles.invalid]}
@@ -110,6 +133,7 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   form: { gap: spacing.base, padding: spacing.gutter },
   field: { gap: spacing.xs },
+  hint: { ...typography.labelMedium, color: colors.ink2 },
   input: {
     ...typography.labelLarge,
     backgroundColor: colors.surface,

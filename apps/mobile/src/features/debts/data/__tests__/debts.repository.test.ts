@@ -39,8 +39,14 @@ describe('debtsRepository', () => {
     expect(debtsRepository.list('usuario sin deudas')).toEqual([]);
   });
 
+  it('guarda tasa anual en 0 cuando se deja vacía (opcional)', () => {
+    const created = debtsRepository.create(DEV_USER_ID, { ...input, annualInterestRateBps: '' });
+    expect(created.annualInterestRateBps).toBe(0);
+    expect(debtsRepository.list(DEV_USER_ID)).toEqual([created]);
+  });
+
   it('rechaza una deuda inválida sin insertar una fila parcial', () => {
-    expect(() => debtsRepository.create(DEV_USER_ID, { ...input, annualInterestRateBps: '' })).toThrow(ZodError);
+    expect(() => debtsRepository.create(DEV_USER_ID, { ...input, outstandingBalanceCents: '' })).toThrow(ZodError);
     expect(countRows('debts')).toBe(0);
   });
 });

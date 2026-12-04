@@ -2,8 +2,9 @@ import { z } from 'zod';
 
 export type DebtStrategy = 'snowball' | 'avalanche';
 
-function decimalField(label: string) {
+function decimalField(label: string, { required = true } = {}) {
   return z.string().trim().transform((value, ctx) => {
+    if (!value && !required) return 0;
     const parts = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(value);
     if (!parts) {
       ctx.addIssue({
@@ -27,12 +28,12 @@ export const createDebtSchema = z.object({
   outstandingBalanceCents: decimalField('el saldo pendiente').pipe(
     z.number().positive('El saldo pendiente debe ser mayor que cero.'),
   ),
-  annualInterestRateBps: decimalField('la tasa anual'),
-  minimumPaymentCents: decimalField('el pago mínimo'),
+  annualInterestRateBps: decimalField('la tasa anual', { required: false }),
+  minimumPaymentCents: decimalField('la cuota mínima mensual'),
 }).refine(({ minimumPaymentCents, outstandingBalanceCents }) =>
   minimumPaymentCents <= outstandingBalanceCents, {
   path: ['minimumPaymentCents'],
-  message: 'El pago mínimo no puede superar el saldo pendiente.',
+  message: 'La cuota mínima mensual no puede superar el saldo pendiente.',
 });
 
 export type CreateDebtInput = z.input<typeof createDebtSchema>;
