@@ -268,6 +268,18 @@ export function initDatabase(): void {
 
     CREATE INDEX IF NOT EXISTS idx_user_achievements_user ON user_achievements (user_id, unlocked_at DESC);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_user_achievements_unique ON user_achievements (user_id, badge_code);
+
+    -- Tabla: education_progress (HU-11 / RF-016: Progreso de Educación Financiera)
+    CREATE TABLE IF NOT EXISTS education_progress (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      tip_id TEXT NOT NULL,
+      read_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_education_progress_user ON education_progress (user_id, read_at DESC);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_education_progress_unique ON education_progress (user_id, tip_id);
   `);
 
   // Existing installations may predate the nullable columns in the Drizzle schema.

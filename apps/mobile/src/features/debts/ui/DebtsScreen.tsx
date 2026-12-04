@@ -60,6 +60,15 @@ export function DebtsScreen() {
             </Pressable>
           ))}
         </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/education?tipId=tip-deudas-metodos')}
+          style={styles.guideLink}
+        >
+          <Text style={styles.guideLinkText}>
+            ¿Avalancha o Bola de nieve? Ver guía educativa (RF-016) →
+          </Text>
+        </Pressable>
         {readError ? (
           <View style={styles.card}>
             <Text accessibilityRole="alert" style={styles.secondary}>No se pudieron cargar tus deudas.</Text>
@@ -141,4 +150,12 @@ const styles = StyleSheet.create({
   },
   priority: { borderColor: colors.primary },
   priorityLabel: { ...typography.labelMedium, color: colors.secondary },
+  guideLink: {
+    backgroundColor: 'rgba(59, 130, 246, 0.12)',
+    borderColor: 'rgba(59, 130, 246, 0.35)',
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+  },
+  guideLinkText: { ...typography.labelMedium, fontSize: 12, color: colors.info },
 });

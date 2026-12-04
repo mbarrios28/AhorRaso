@@ -17,6 +17,15 @@ import {
   GamificationSummary,
   GamificationBanner,
 } from '@/features/gamification';
+import {
+  formatSolesFromCents,
+  merchantReportRepository,
+  MonthlyMerchantReport,
+} from '@/features/merchants';
+import {
+  educationRepository,
+  EducationCatalogSummary,
+} from '@/features/education';
 
 /**
  * Pantalla principal del Dashboard Financiero (RF-008 / HU-04).
@@ -31,6 +40,8 @@ export function DashboardScreen() {
     null
   );
   const [gamification, setGamification] = useState<GamificationSummary | null>(null);
+  const [merchantReport, setMerchantReport] = useState<MonthlyMerchantReport | null>(null);
+  const [educationSummary, setEducationSummary] = useState<EducationCatalogSummary | null>(null);
 
   // useFocusEffect se ejecuta cada vez que el usuario vuelve a la pantalla
   // Garantiza RNF-003: carga síncrona inmediata desde SQLite local en < 50 ms.
@@ -61,6 +72,17 @@ export function DashboardScreen() {
         // 6. Resumen de gamificación y micro-recompensas (HU-12 / RF-019)
         const gamificationSummary = gamificationRepository.syncAndGetSummary(DEV_USER_ID);
         setGamification(gamificationSummary);
+
+        // 7. Módulos de valor agregado (HU-11: RF-017 comercios y RF-016 educación)
+        const now = new Date();
+        const topMerchants = merchantReportRepository.getTopMerchants(
+          DEV_USER_ID,
+          now.getFullYear(),
+          now.getMonth() + 1,
+          3
+        );
+        setMerchantReport(topMerchants);
+        setEducationSummary(educationRepository.getSummary(DEV_USER_ID));
       } catch (e) {
         console.error('Error al actualizar datos del dashboard:', e);
       }
@@ -260,18 +282,104 @@ export function DashboardScreen() {
           <Icon name="ChevronRight" size={18} color={colors.primary} />
         </Pressable>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/debts')}
-          style={({ pressed }) => [styles.insightsBannerCard, pressed && { opacity: 0.8 }]}
-        >
-          <Icon name="CreditCard" size={20} color={colors.primary} />
-          <View style={styles.insightsContent}>
-            <Text style={styles.insightsTitle}>Priorizar deudas</Text>
-            <Text style={styles.insightsSubtitle}>Ordena tus deudas por saldo o tasa.</Text>
+        {/* Módulos de Valor Agregado (HU-11: RF-015, RF-016, RF-017) */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>MÓDULOS DE VALOR AGREGADO</Text>
+            <Text style={styles.sectionHint}>HU-11</Text>
           </View>
-          <Icon name="ChevronRight" size={18} color={colors.primary} />
-        </Pressable>
+
+          {/* Reporte mensual por establecimiento (RF-017) */}
+          <Pressable
+            onPress={() => router.push('/merchant-report')}
+            style={({ pressed }) => [
+              styles.merchantSummaryCard,
+              pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir reporte mensual por establecimiento"
+          >
+            <View style={styles.merchantSummaryTop}>
+              <View style={styles.merchantIconBox}>
+                <Icon name="Store" size={18} color={colors.secondary} />
+              </View>
+              <View style={styles.insightsContent}>
+                <View style={styles.insightsHeaderRow}>
+                  <Text style={styles.insightsTitle}>Reporte por establecimiento</Text>
+                  <View style={styles.rfTagPill}>
+                    <Text style={styles.rfTagText}>RF-017</Text>
+                  </View>
+                </View>
+                <Text style={styles.insightsSubtitle} numberOfLines={1}>
+                  {merchantReport?.topMerchantName
+                    ? `Top mes: ${merchantReport.topMerchantName} (${merchantReport.topMerchantPercentage}%)`
+                    : 'Descubre en qué comercios gastas más cada mes.'}
+                </Text>
+              </View>
+              <Icon name="ChevronRight" size={18} color={colors.primary} />
+            </View>
+
+            {merchantReport && merchantReport.items.length > 0 && (
+              <View style={styles.topMerchantsGrid}>
+                {merchantReport.items.map((item, idx) => (
+                  <View key={item.key} style={styles.topMerchantMiniCard}>
+                    <Text style={styles.topMerchantMiniName} numberOfLines={1}>
+                      {idx + 1}. {item.merchantName}
+                    </Text>
+                    <Text style={styles.topMerchantMiniAmount} numberOfLines={1}>
+                      {formatSolesFromCents(item.totalCents)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </Pressable>
+
+          {/* Fila doble: Educación financiera (RF-016) + Priorizar deudas (RF-015) */}
+          <View style={styles.valueRow}>
+            <Pressable
+              onPress={() => router.push('/education')}
+              style={({ pressed }) => [
+                styles.valueHalfCard,
+                pressed && { opacity: 0.88 },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Abrir educación financiera"
+            >
+              <View style={styles.valueHalfHeader}>
+                <View style={[styles.valueHalfIconBox, styles.valueHalfIconInfo]}>
+                  <Icon name="GraduationCap" size={16} color={colors.info} />
+                </View>
+                <Text style={styles.valueHalfTag}>RF-016</Text>
+              </View>
+              <Text style={styles.valueHalfTitle}>Educación financiera</Text>
+              <Text style={styles.valueHalfSubtitle}>
+                {educationSummary
+                  ? `${educationSummary.readCount}/${educationSummary.totalCount} tips leídos`
+                  : 'Tips para universitarios'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/debts')}
+              style={({ pressed }) => [
+                styles.valueHalfCard,
+                pressed && { opacity: 0.88 },
+              ]}
+              accessibilityLabel="Abrir priorizar deudas"
+            >
+              <View style={styles.valueHalfHeader}>
+                <View style={styles.valueHalfIconBox}>
+                  <Icon name="CreditCard" size={16} color={colors.primary} />
+                </View>
+                <Text style={styles.valueHalfTagSecondary}>RF-015</Text>
+              </View>
+              <Text style={styles.valueHalfTitle}>Priorizar deudas</Text>
+              <Text style={styles.valueHalfSubtitle}>Avalancha o bola de nieve</Text>
+            </Pressable>
+          </View>
+        </View>
 
         {/* 6. Gastos por Categoría (RF-008 / HU-04) */}
         <View style={styles.section}>
@@ -970,5 +1078,116 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#0D0D0F',
     fontWeight: '700',
+  },
+  merchantSummaryCard: {
+    backgroundColor: colors.surface,
+    borderColor: 'rgba(14, 163, 113, 0.35)',
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  merchantSummaryTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  merchantIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.sm,
+    backgroundColor: 'rgba(14, 163, 113, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(14, 163, 113, 0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rfTagPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.xs,
+    backgroundColor: 'rgba(223, 108, 107, 0.14)',
+  },
+  rfTagText: {
+    ...typography.monoSmall,
+    fontSize: 9.5,
+    color: colors.tertiary,
+  },
+  topMerchantsGrid: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  topMerchantMiniCard: {
+    flex: 1,
+    backgroundColor: colors.surface2,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    gap: 2,
+  },
+  topMerchantMiniName: {
+    ...typography.bodySmall,
+    fontSize: 10.5,
+    color: colors.ink2,
+  },
+  topMerchantMiniAmount: {
+    ...typography.monoSmall,
+    fontSize: 11,
+    color: colors.ink,
+    fontWeight: '700',
+  },
+  valueRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.xxs,
+  },
+  valueHalfCard: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  valueHalfHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  valueHalfIconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: radius.sm,
+    backgroundColor: 'rgba(14, 163, 113, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  valueHalfIconInfo: {
+    backgroundColor: 'rgba(59, 130, 246, 0.14)',
+  },
+  valueHalfTag: {
+    ...typography.monoSmall,
+    fontSize: 9.5,
+    color: colors.info,
+  },
+  valueHalfTagSecondary: {
+    ...typography.monoSmall,
+    fontSize: 9.5,
+    color: colors.secondary,
+  },
+  valueHalfTitle: {
+    ...typography.titleSmall,
+    fontSize: 13,
+    color: colors.ink,
+    fontWeight: '700',
+  },
+  valueHalfSubtitle: {
+    ...typography.bodySmall,
+    fontSize: 11,
+    color: colors.ink2,
   },
 });

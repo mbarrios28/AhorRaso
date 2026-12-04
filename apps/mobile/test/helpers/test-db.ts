@@ -41,6 +41,7 @@ export function resetDatabase({ seed = true }: { seed?: boolean } = {}): void {
   sqliteDb.execSync('BEGIN');
   try {
     sqliteDb.execSync(`
+      DELETE FROM education_progress;
       DELETE FROM user_achievements;
       DELETE FROM ai_cache;
       DELETE FROM debts;
@@ -93,6 +94,7 @@ export function countRows(
     | 'ai_cache'
     | 'debts'
     | 'user_achievements'
+    | 'education_progress'
 ): number {
   const row = sqliteDb.getFirstSync<{ total: number }>(`SELECT count(*) AS total FROM ${table}`);
   return row?.total ?? 0;

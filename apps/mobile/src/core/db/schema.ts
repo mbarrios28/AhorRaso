@@ -355,4 +355,25 @@ export const userAchievements = sqliteTable(
 export type UserAchievement = typeof userAchievements.$inferSelect;
 export type InsertUserAchievement = typeof userAchievements.$inferInsert;
 
+// ==========================================
+// 14. TABLA: education_progress (HU-11 / RF-016: Progreso en Educación Financiera)
+// ==========================================
+export const educationProgress = sqliteTable(
+  'education_progress',
+  {
+    id: text('id').primaryKey(), // UUID cliente
+    userId: text('user_id').notNull(),
+    tipId: text('tip_id').notNull(),
+    readAt: text('read_at').notNull(), // ISO-8601 UTC
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    index('idx_education_progress_user').on(table.userId, table.readAt),
+    uniqueIndex('idx_education_progress_unique').on(table.userId, table.tipId),
+  ]
+);
+
+export type EducationProgress = typeof educationProgress.$inferSelect;
+export type InsertEducationProgress = typeof educationProgress.$inferInsert;
+
 

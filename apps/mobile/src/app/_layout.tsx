@@ -105,6 +105,14 @@ export default function RootLayout() {
             name="achievements"
             options={{ animation: 'slide_from_right' }}
           />
+          <Stack.Screen
+            name="merchant-report"
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="education"
+            options={{ animation: 'slide_from_right' }}
+          />
         </Stack>
       </View>
     </SecurityProvider>
