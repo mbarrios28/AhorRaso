@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { AppState } from 'react-native';
+import { setQuickVoiceAllowed } from '@/features/transactions/data/quick-voice-policy';
 import { biometricService } from '../data/biometric.service';
 import { configureAccessPin, localAccountService, recoverPin } from '../data/local-account.service';
 import { assertCredentialKdfAvailable, getNativeInteractionAge } from '../data/pin-kdf';
@@ -13,6 +14,7 @@ import { canAttemptAccess, type AccessAttempt } from '../data/access-policy';
 type SecurityContextValue = {
   lock: () => void;
   activity: () => void;
+  setQuickVoiceConsent: (allowed: boolean) => Promise<void>;
 };
 
 const SecurityContext = createContext<SecurityContextValue | null>(null);
@@ -171,9 +173,14 @@ export function useAuthSession() {
 
   return {
     state, foreground, pending, message, authenticate, initialize, financeLayout,
+    setRestrictedInteraction: (active: boolean) => session.setRestrictedInteraction(active, performance.now()),
     security: {
       lock: session.lockManually,
       activity: () => session.activity(performance.now()),
+      setQuickVoiceConsent: (allowed: boolean) => setQuickVoiceAllowed(allowed, () => {
+        session.checkInactivity(performance.now(), getNativeInteractionAge());
+        return AppState.currentState === 'active' && session.getSnapshot().status === 'unlocked';
+      }),
     },
   };
 }

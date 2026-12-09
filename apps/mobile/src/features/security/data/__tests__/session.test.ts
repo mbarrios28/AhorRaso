@@ -45,6 +45,27 @@ describe('LocalSession', () => {
     expect(session.getSnapshot().status).toBe('locked');
   });
 
+  it('ignores voice interactions after leaving the restricted screen', () => {
+    const session = unlocked();
+    session.setRestrictedInteraction(true, 50_000);
+    session.checkInactivity(58_000, 100);
+    session.setRestrictedInteraction(false, 58_100);
+    session.checkInactivity(59_000, 1_050);
+    session.checkInactivity(LOCK_AFTER_MS, 2_050);
+    expect(session.getSnapshot().status).toBe('locked');
+  });
+
+  it('invalidates an in-progress biometric prompt when entering restricted voice capture', () => {
+    const session = locked();
+    const attempt = session.begin('automatic')!;
+    session.setRestrictedInteraction(true, 1);
+    expect(session.finish(attempt, true, 2, undefined, true)).toBe(false);
+    expect(session.begin()).toBeNull();
+    session.setRestrictedInteraction(false, 3);
+    expect(canRenderFinancialRoutes(session.getSnapshot(), true)).toBe(false);
+    expect(session.begin()).not.toBeNull();
+  });
+
   it('keeps a short interruption and locks after 60 seconds in the background, even with the JS clock paused', () => {
     const session = unlocked();
     session.setAppState('background', 1, 1_000_000);

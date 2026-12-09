@@ -18,6 +18,8 @@ export class LocalSession {
   private backgroundAt: { monotonic: number; wall: number } | null = null;
   private deferredUnlock: { generation: number; credentials: Credentials; expiresAt: number } | null = null;
   private lastActivity = 0;
+  private restrictedInteraction = false;
+  private ignoreInteractionThrough = -Infinity;
   private generation = 0;
   private biometricPromptUsed = false;
 
@@ -69,15 +71,23 @@ export class LocalSession {
     }
   }
 
+  setRestrictedInteraction(active: boolean, now: number): void {
+    this.checkInactivity(now);
+    this.restrictedInteraction = active;
+    if (active && this.state.status === 'authenticating') this.lock();
+    if (!active) this.ignoreInteractionThrough = now;
+  }
+
   activity(now: number): void {
     this.checkInactivity(now);
-    if (this.active && this.state.status === 'unlocked') this.lastActivity = now;
+    if (this.active && this.state.status === 'unlocked' && !this.restrictedInteraction) this.lastActivity = now;
   }
 
   checkInactivity(now: number, interactionAge?: number): void {
-    if (this.active && this.state.status === 'unlocked' && interactionAge !== undefined && interactionAge >= 0) {
+    if (this.active && this.state.status === 'unlocked' && !this.restrictedInteraction &&
+        interactionAge !== undefined && interactionAge >= 0) {
       const interactionAt = now - interactionAge;
-      if (interactionAt - this.lastActivity < LOCK_AFTER_MS) {
+      if (interactionAt > this.ignoreInteractionThrough && interactionAt - this.lastActivity < LOCK_AFTER_MS) {
         this.lastActivity = Math.max(this.lastActivity, interactionAt);
       }
     }
@@ -87,7 +97,7 @@ export class LocalSession {
   }
 
   begin(biometric?: 'automatic' | 'manual'): number | null {
-    if (!this.active || this.state.status !== 'locked') return null;
+    if (!this.active || this.restrictedInteraction || this.state.status !== 'locked') return null;
     if (biometric === 'automatic' && this.biometricPromptUsed) return null;
     if (biometric) this.biometricPromptUsed = true;
     const generation = ++this.generation;
