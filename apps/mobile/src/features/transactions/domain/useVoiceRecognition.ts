@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { SpeechAlternative } from './types';
 
 // Safe dynamic check to support both Native Dev Builds and gracefully fallback in Expo Go / tests
@@ -22,6 +22,7 @@ try {
 export interface UseVoiceRecognitionOptions {
   lang?: string;
   contextualHints?: string[];
+  requireOnDevice?: boolean;
 }
 
 export interface StopListeningResult {
@@ -236,7 +237,7 @@ function mapFatalErrorMessage(errorCode: string, nativeMessage?: string): string
 export function useVoiceRecognition(
   options: UseVoiceRecognitionOptions = {}
 ): UseVoiceRecognitionReturn {
-  const { lang = 'es-PE', contextualHints } = options;
+  const { lang = 'es-PE', contextualHints, requireOnDevice = false } = options;
 
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscriptState] = useState('');
@@ -282,21 +283,23 @@ export function useVoiceRecognition(
     }
   }, []);
 
+  const stopResult = useCallback((): StopListeningResult => {
+    if (requireOnDevice) return buildCombinedFromSegmentAlts(finalizedAltsRef.current, []);
+    return { transcript: transcriptRef.current, alternatives: alternativesRef.current };
+  }, [requireOnDevice]);
+
   const flushStopWaiters = useCallback(() => {
     if (stopTimeoutRef.current) {
       clearTimeout(stopTimeoutRef.current);
       stopTimeoutRef.current = null;
     }
     if (stopWaitersRef.current.length === 0) return;
-    const payload: StopListeningResult = {
-      transcript: transcriptRef.current,
-      alternatives: alternativesRef.current,
-    };
+    const payload = stopResult();
     const waiters = stopWaitersRef.current.splice(0, stopWaitersRef.current.length);
     for (const resolve of waiters) {
       resolve(payload);
     }
-  }, []);
+  }, [stopResult]);
 
   useEffect(() => {
     return () => {
@@ -377,7 +380,8 @@ export function useVoiceRecognition(
   }, [lang]);
 
   const startNativeSession = useCallback(() => {
-    if (!ExpoSpeechRecognitionModule) return;
+    if (!ExpoSpeechRecognitionModule ||
+        (requireOnDevice && (!onDeviceCapableRef.current || AppState.currentState !== 'active'))) return false;
     ExpoSpeechRecognitionModule.start({
       lang: resolvedLocaleRef.current,
       interimResults: true,
@@ -391,7 +395,8 @@ export function useVoiceRecognition(
         intervalMillis: 100,
       },
     });
-  }, []);
+    return true;
+  }, [requireOnDevice]);
 
   const scheduleRestartWithBackoff = useCallback(() => {
     if (!shouldListenRef.current || Platform.OS === 'web' || !ExpoSpeechRecognitionModule) {
@@ -416,7 +421,10 @@ export function useVoiceRecognition(
       restartTimerRef.current = null;
       if (!shouldListenRef.current) return;
       try {
-        startNativeSession();
+        if (!startNativeSession()) {
+          shouldListenRef.current = false;
+          return;
+        }
         isListeningRef.current = true;
         setIsListening(true);
       } catch {
@@ -495,7 +503,7 @@ export function useVoiceRecognition(
     if (currentInterimAltsRef.current.length > 0) {
       const lastPrimary =
         finalizedAltsRef.current[finalizedAltsRef.current.length - 1]?.[0]?.transcript;
-      if (lastPrimary !== currentInterimAltsRef.current[0].transcript) {
+      if (!requireOnDevice && lastPrimary !== currentInterimAltsRef.current[0].transcript) {
         finalizedAltsRef.current.push(currentInterimAltsRef.current);
       }
       currentInterimAltsRef.current = [];
@@ -534,7 +542,8 @@ export function useVoiceRecognition(
       }
     } else {
       shouldListenRef.current = false;
-      setError(mapFatalErrorMessage(errCode, event?.message));
+      if (requireOnDevice) finalizedAltsRef.current = [];
+      setError(mapFatalErrorMessage(errCode, requireOnDevice ? undefined : event?.message));
     }
 
     isListeningRef.current = false;
@@ -556,6 +565,12 @@ export function useVoiceRecognition(
     finalizedAltsRef.current = [];
     currentInterimAltsRef.current = [];
 
+    if (requireOnDevice && (Platform.OS !== 'android' || !ExpoSpeechRecognitionModule)) {
+      setError('El dictado local requiere la aplicación Android con reconocimiento nativo.');
+      shouldListenRef.current = false;
+      return;
+    }
+
     // 1. Android / iOS Nativo
     if (Platform.OS !== 'web') {
       if (!ExpoSpeechRecognitionModule) {
@@ -566,7 +581,7 @@ export function useVoiceRecognition(
       }
       try {
         if (
-          typeof ExpoSpeechRecognitionModule.isRecognitionAvailable === 'function' &&
+          !requireOnDevice && typeof ExpoSpeechRecognitionModule.isRecognitionAvailable === 'function' &&
           !ExpoSpeechRecognitionModule.isRecognitionAvailable()
         ) {
           setError('El reconocimiento de voz no está disponible en este dispositivo.');
@@ -576,7 +591,9 @@ export function useVoiceRecognition(
           return;
         }
 
-        const micPermission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+        const micPermission = requireOnDevice
+          ? await ExpoSpeechRecognitionModule.requestMicrophonePermissionsAsync()
+          : await ExpoSpeechRecognitionModule.requestPermissionsAsync();
         if (!micPermission.granted) {
           setError('Permiso de micrófono o reconocimiento de voz denegado.');
           isListeningRef.current = false;
@@ -588,12 +605,20 @@ export function useVoiceRecognition(
         await resolveNativeCapabilities();
 
         if (!shouldListenRef.current) return;
+        if (requireOnDevice && !onDeviceCapableRef.current) {
+          setError('El reconocimiento sin conexión requiere un modelo de español instalado en el dispositivo.');
+          shouldListenRef.current = false;
+          return;
+        }
 
-        startNativeSession();
+        if (!startNativeSession()) {
+          shouldListenRef.current = false;
+          return;
+        }
         isListeningRef.current = true;
         setIsListening(true);
       } catch (e: any) {
-        setError(e?.message || 'No se pudo iniciar el reconocimiento nativo');
+        setError(requireOnDevice ? 'No se pudo iniciar el reconocimiento local.' : e?.message || 'No se pudo iniciar el reconocimiento nativo');
         isListeningRef.current = false;
         setIsListening(false);
         shouldListenRef.current = false;
@@ -682,7 +707,7 @@ export function useVoiceRecognition(
         }
       }
     }
-  }, [clearTimers, flushStopWaiters, lang, resolveNativeCapabilities, startNativeSession]);
+  }, [requireOnDevice, clearTimers, flushStopWaiters, lang, resolveNativeCapabilities, startNativeSession]);
 
   const stopListening = useCallback((): string => {
     shouldListenRef.current = false;
@@ -724,10 +749,7 @@ export function useVoiceRecognition(
       isListeningRef.current = false;
       setIsListening(false);
       setAudioLevel(0);
-      return Promise.resolve({
-        transcript: transcriptRef.current,
-        alternatives: alternativesRef.current,
-      });
+      return Promise.resolve(stopResult());
     }
 
     return new Promise<StopListeningResult>((resolve) => {
@@ -747,11 +769,12 @@ export function useVoiceRecognition(
         flushStopWaiters();
       }
     });
-  }, [flushStopWaiters]);
+  }, [flushStopWaiters, stopResult]);
 
   const cancelListening = useCallback(() => {
     shouldListenRef.current = false;
     clearTimers();
+    if (requireOnDevice) finalizedAltsRef.current = [];
     flushStopWaiters();
     finalizedAltsRef.current = [];
     currentInterimAltsRef.current = [];
@@ -779,7 +802,16 @@ export function useVoiceRecognition(
     transcriptRef.current = '';
     alternativesRef.current = [];
     setError(null);
-  }, [clearTimers, flushStopWaiters]);
+  }, [clearTimers, flushStopWaiters, requireOnDevice]);
+
+  useEffect(() => {
+    if (!requireOnDevice) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      // The permission dialog can pause the activity before capture starts.
+      if (state !== 'active' && (isListeningRef.current || transcriptRef.current)) cancelListening();
+    });
+    return () => subscription.remove();
+  }, [cancelListening, requireOnDevice]);
 
   const updateTranscriptManually = useCallback((text: string) => {
     const clean = text.trim();

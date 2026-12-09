@@ -98,6 +98,14 @@ La plataforma resuelve los problemas más comunes de la gestión financiera manu
 - **Validación en Android.** Tres desbloqueos en la compilación de desarrollo dieron una mediana de **3,26 s** y un máximo de **3,28 s** desde Confirmar hasta el layout financiero. Sigue pendiente la meta de 2 s. El rechazo del PIN incorrecto y el alta sin biometría utilizable están cubiertos por pruebas automatizadas. Su verificación física y la medición con un APK de distribución quedan pendientes.
 - Para repetir la medición, inicia Metro con `EXPO_PUBLIC_AUTH_TIMING=1`, desbloquea por PIN varias veces y toma la mediana de las fases `kdf` y `credential-to-finance-layout` en los mensajes `[auth-timing]`. Esos mensajes contienen el nombre de la fase y su duración en milisegundos.
 
+### Registro rápido por voz con AhorRaso bloqueado
+
+1. En Android 13 o posterior, configura el PIN, abre **Perfil y Ajustes** y activa **Permitir registro rápido por voz sin desbloquear AhorRaso**. La opción viene desactivada.
+2. Mantén pulsado el icono de la aplicación en un lanzador compatible y elige **Registrar por voz**. Inicia el micrófono y dicta un solo movimiento, por ejemplo «Pagué veinte soles por Yape».
+3. Revisa los datos, elige el método de pago si hace falta y pulsa **Confirmar y guardar**. Al finalizar vuelves al lanzador y la sesión principal conserva su propio bloqueo.
+
+El dictado rápido requiere permiso de micrófono, un modelo local de español y una compilación con los módulos nativos. La revisión usa las categorías de fábrica. El movimiento y su entrada de outbox se guardan en una misma transacción de SQLite. Cualquier persona con acceso al dispositivo desbloqueado puede confirmar un registro mientras el permiso esté activo. El historial y el saldo requieren autenticación.
+
 ---
 
 ## Diseño y Prototipos en Google Stitch

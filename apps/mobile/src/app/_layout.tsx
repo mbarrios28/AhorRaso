@@ -1,15 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { View, ActivityIndicator, Button, StyleSheet, Text } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useAppFonts, colors } from '@/core/theme';
 import { initDatabase } from '@/core/db';
 import { canRenderFinancialRoutes } from '@/features/security/data/session';
+import { useQuickVoiceShortcut } from '@/features/transactions/ui/useQuickVoiceShortcut';
 import { AccessScreen } from '@/features/security/ui/AccessScreen';
 import { SecurityProvider, useAuthSession } from '@/features/security/ui/AuthSession';
 
+const QuickVoiceEntry = lazy(async () => {
+  const { QuickVoiceEntry } = await import('@/features/transactions/ui/QuickVoiceEntry');
+  return { default: QuickVoiceEntry };
+});
+
 export default function RootLayout() {
   const auth = useAuthSession();
+  const shortcut = useQuickVoiceShortcut(auth.setRestrictedInteraction);
   const { fontsLoaded, fontError } = useAppFonts();
   const [database, setDatabase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [forceReady, setForceReady] = useState(false);
@@ -37,7 +44,7 @@ export default function RootLayout() {
     return () => clearTimeout(timer);
   }, []);
 
-  if (!auth.foreground) return <View style={styles.loadingContainer} />;
+  if (!auth.foreground && !shortcut.open) return <View style={styles.loadingContainer} />;
 
   if (database === 'error') {
     return (
@@ -54,6 +61,15 @@ export default function RootLayout() {
         <ActivityIndicator size="large" color={colors.primary} />
         <StatusBar style="light" />
       </View>
+    );
+  }
+
+  if (shortcut.open) {
+    return (
+      <Suspense fallback={<View style={styles.loadingContainer}><ActivityIndicator color={colors.primary} /></View>}>
+        <StatusBar style="light" />
+        <QuickVoiceEntry foreground={auth.foreground} onClose={shortcut.close} />
+      </Suspense>
     );
   }
 

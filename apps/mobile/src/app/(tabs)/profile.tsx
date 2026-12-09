@@ -11,6 +11,8 @@ import { eq } from 'drizzle-orm';
 import { BiometricSettings } from '@/features/security/ui/BiometricSettings';
 import { PinSettings } from '@/features/security/ui/PinSettings';
 import { useSecurity } from '@/features/security/ui/AuthSession';
+import { QuickVoiceSettings } from '@/features/transactions/ui/QuickVoiceSettings';
+import { supportsQuickVoiceShortcut } from '@/features/transactions/ui/useQuickVoiceShortcut';
 
 const profileFields = {
   displayName: profile.displayName,
@@ -140,6 +142,7 @@ export default function ProfileTab() {
             <PinSettings />
             <View style={styles.divider} />
             <BiometricSettings />
+            {supportsQuickVoiceShortcut && <><View style={styles.divider} /><QuickVoiceSettings /></>}
             <View style={styles.divider} />
             <Text style={styles.securityHint}>AhorRaso se bloquea tras un minuto de inactividad.</Text>
             <Pressable accessibilityRole="button" onPress={lock} style={styles.row}>
