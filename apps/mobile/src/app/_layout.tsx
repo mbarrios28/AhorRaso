@@ -21,6 +21,8 @@ export default function RootLayout() {
   const [database, setDatabase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [forceReady, setForceReady] = useState(false);
 
+  console.log('ROOT', { foreground: auth.foreground, state: auth.state });
+
   function initializeDatabase() {
     try {
       initDatabase();
@@ -43,8 +45,6 @@ export default function RootLayout() {
 
     return () => clearTimeout(timer);
   }, []);
-
-  if (!auth.foreground && !shortcut.open) return <View style={styles.loadingContainer} />;
 
   if (database === 'error') {
     return (
@@ -73,7 +73,7 @@ export default function RootLayout() {
     );
   }
 
-  if (!canRenderFinancialRoutes(auth.state, auth.foreground)) {
+  if (!canRenderFinancialRoutes(auth.state, true)) {
     return <><StatusBar style="light" /><AccessScreen auth={auth} /></>;
   }
 
@@ -130,6 +130,12 @@ export default function RootLayout() {
             options={{ animation: 'slide_from_right' }}
           />
         </Stack>
+        {!auth.foreground && !shortcut.open && (
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]}
+          />
+        )}
       </View>
     </SecurityProvider>
   );

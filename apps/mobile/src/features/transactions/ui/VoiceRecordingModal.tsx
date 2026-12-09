@@ -125,6 +125,7 @@ export const VoiceRecordingModal: React.FC<VoiceRecordingModalProps> = ({
   }, [visible, isListening, audioLevel, waveAnims]);
 
   const handleFinish = async () => {
+    console.log('CANCEL llamado', new Error().stack);
     if (isOrganizing) return;
     setIsOrganizing(true);
 
