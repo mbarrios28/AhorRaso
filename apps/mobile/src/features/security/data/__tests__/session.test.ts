@@ -48,11 +48,51 @@ describe('LocalSession', () => {
   it('keeps a short interruption and locks after 60 seconds in the background, even with the JS clock paused', () => {
     const session = unlocked();
     session.setAppState('background', 1, 1_000_000);
-    session.setAppState('active', 2, 1_059_999);
+    session.setAppState('active', 2, 1_059_998);
     expect(session.getSnapshot().status).toBe('unlocked');
+    session.activity(2);
     session.setAppState('background', 3, 1_060_000);
     session.setAppState('active', 4, 1_120_000);
     expect(session.getSnapshot().status).toBe('locked');
+  });
+
+  it('does not reset the foreground inactivity budget on a short app switch', () => {
+    const session = unlocked();
+    session.setAppState('background', 55_000, 1_055_000);
+    session.setAppState('active', 55_100, 1_059_999);
+    expect(session.getSnapshot().status).toBe('unlocked');
+    session.checkInactivity(55_101);
+    expect(session.getSnapshot().status).toBe('locked');
+  });
+
+  it('accepts a confirmed biometric result after the OS dialog returns to the foreground', () => {
+    const session = locked();
+    const attempt = session.begin('automatic')!;
+    session.setAppState('inactive', 1, 1_000_001);
+    expect(session.finish(attempt, true, 2, undefined, true)).toBe(false);
+    expect(canRenderFinancialRoutes(session.getSnapshot(), false)).toBe(false);
+    session.setAppState('active', 3, 1_000_003);
+    expect(session.getSnapshot().status).toBe('unlocked');
+  });
+
+  it('discards a deferred biometric result if the app enters the background', () => {
+    const session = locked();
+    const attempt = session.begin('automatic')!;
+    session.setAppState('inactive', 1, 1_000_001);
+    session.finish(attempt, true, 2, undefined, true);
+    session.setAppState('background', 3, 1_000_003);
+    session.setAppState('active', 4, 1_000_004);
+    expect(session.getSnapshot().status).toBe('locked');
+    expect(session.begin('automatic')).toBeNull();
+  });
+
+  it('keeps a manual lock until the user explicitly requests authentication', () => {
+    const session = unlocked();
+    session.lockManually();
+    expect(canRenderFinancialRoutes(session.getSnapshot(), true)).toBe(false);
+    expect(session.begin('automatic')).toBeNull();
+    const attempt = session.begin('manual')!;
+    expect(session.finish(attempt, true, 5)).toBe(true);
   });
 
   it('does not authorize stale responses after a fast app switch or explicit lock', () => {

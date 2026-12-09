@@ -6,6 +6,7 @@ import {
   type LocalAuthenticationApi,
   loadOptionalLocalAuthentication,
   loadOptionalSecureStore,
+  unavailableSecureStore,
 } from './native-modules';
 
 const BIOMETRIC_PREFERENCE_KEY = 'ahorraso.local-biometric.enabled.v1';
@@ -15,20 +16,11 @@ interface SecureStorage {
   setItemAsync(key: string, value: string): Promise<void>;
 }
 
-const memoryPreferenceStore = new Map<string, string>();
-
 const unavailableAuthentication: LocalAuthenticationApi = {
   hasHardwareAsync: async () => false,
   isEnrolledAsync: async () => false,
   supportedAuthenticationTypesAsync: async () => [],
   authenticateAsync: async () => ({ success: false, error: 'not_available' }),
-};
-
-const fallbackSecureStorage: SecureStorage = {
-  getItemAsync: async (key: string) => memoryPreferenceStore.get(key) ?? null,
-  setItemAsync: async (key: string, value: string) => {
-    memoryPreferenceStore.set(key, value);
-  },
 };
 
 interface PinAccess {
@@ -95,7 +87,7 @@ export class BiometricService {
   constructor(options: BiometricServiceOptions = {}) {
     this.authentication =
       options.authentication ?? loadOptionalLocalAuthentication() ?? unavailableAuthentication;
-    this.storage = options.storage ?? loadOptionalSecureStore() ?? fallbackSecureStorage;
+    this.storage = options.storage ?? loadOptionalSecureStore() ?? unavailableSecureStore;
     this.pinAccess = options.pinAccess ?? pinService;
     this.binding = options.binding;
   }

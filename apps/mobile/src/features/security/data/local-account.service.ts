@@ -25,8 +25,8 @@ export async function recoverPin(password: string, pin: string, confirmation: st
 
 // Installations with a previous password must prove possession before adding a PIN.
 export async function configureAccessPin(pin: string, confirmation: string, legacyPassword?: string) {
-  if (legacyPassword !== undefined) {
-    const proof = await localAccountService.validatePin(legacyPassword);
+  if (await localAccountService.hasPin()) {
+    const proof = await localAccountService.validatePin(legacyPassword ?? '');
     if (proof.status !== 'valid') return proof;
   }
   await pinService.configurePin(pin, confirmation);

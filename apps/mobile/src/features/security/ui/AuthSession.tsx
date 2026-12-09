@@ -4,8 +4,7 @@ import { AppState } from 'react-native';
 import { biometricService } from '../data/biometric.service';
 import { configureAccessPin, localAccountService, recoverPin } from '../data/local-account.service';
 import { assertCredentialKdfAvailable, getNativeInteractionAge } from '../data/pin-kdf';
-import { CredentialKdfUnavailableError } from '../data/kdf-error';
-import { isNativeSecureStoreAvailable, pinService } from '../data/pin.service';
+import { pinService } from '../data/pin.service';
 import { AUTH_DEADLINE_MS, LocalSession } from '../data/session';
 import type { Credentials } from '../data/session';
 import { recordAuthPhase } from '../data/auth-performance';
@@ -32,17 +31,12 @@ async function loadCredentials(): Promise<Credentials> {
   return { pin: pin.value, password: password.status === 'fulfilled' && password.value };
 }
 
-const IS_DEV_RUNTIME = typeof __DEV__ !== 'undefined' && __DEV__;
-
 export function useAuthSession() {
   const [session] = useState(() => new LocalSession());
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
-  const [devFallbackAvailable, setDevFallbackAvailable] = useState(
-    () => IS_DEV_RUNTIME && !isNativeSecureStoreAvailable()
-  );
   const pendingRef = useRef(false);
   const layoutStart = useRef<number | null>(null);
 
@@ -68,44 +62,8 @@ export function useAuthSession() {
     return () => clearInterval(interval);
   }, [foreground, session, state.status]);
 
-  function unlockDevSession(): boolean {
-    if (!IS_DEV_RUNTIME) return false;
-    const now = performance.now();
-    const devCredentials: Credentials = { pin: true, password: false };
-    session.initialize(devCredentials);
-    const generation = session.begin();
-    if (generation !== null) {
-      const unlocked = session.finish(generation, true, now, devCredentials);
-      if (unlocked) {
-        layoutStart.current = now;
-        return true;
-      }
-    }
-    return false;
-  }
-
-  const autoUnlockDevSession = useEffectEvent(() => {
-    unlockDevSession();
-  });
-
-  useEffect(() => {
-    if (
-      IS_DEV_RUNTIME &&
-      devFallbackAvailable &&
-      foreground &&
-      (state.status === 'error' || state.status === 'locked')
-    ) {
-      autoUnlockDevSession();
-    }
-  }, [devFallbackAvailable, foreground, state.status]);
-
   async function initialize() {
     if (pendingRef.current) return;
-    if (IS_DEV_RUNTIME && !isNativeSecureStoreAvailable()) {
-      setDevFallbackAvailable(true);
-      unlockDevSession();
-      return;
-    }
     pendingRef.current = true;
     setPending(true);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -118,14 +76,7 @@ export function useAuthSession() {
         }),
       ]);
       session.initialize(credentials);
-    } catch (error) {
-      if (
-        IS_DEV_RUNTIME &&
-        (!isNativeSecureStoreAvailable() || error instanceof CredentialKdfUnavailableError)
-      ) {
-        setDevFallbackAvailable(true);
-        if (unlockDevSession()) return;
-      }
+    } catch {
       session.initialize(null);
     } finally {
       clearTimeout(timer);
@@ -147,6 +98,8 @@ export function useAuthSession() {
       ? (attempt.automatic ? 'automatic' : 'manual')
       : undefined);
     if (generation === null) return;
+    const usesBiometricDialog = attempt.kind === 'biometric' ||
+      (attempt.kind === 'setup' && attempt.enableBiometrics);
 
     const started = performance.now();
     pendingRef.current = true;
@@ -175,7 +128,7 @@ export function useAuthSession() {
       const result = await Promise.race([
         operation,
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('Authentication timed out')), attempt.kind === 'biometric' || (attempt.kind === 'setup' && attempt.enableBiometrics) ? 60_000 : AUTH_DEADLINE_MS);
+          timer = setTimeout(() => reject(new Error('Authentication timed out')), usesBiometricDialog ? 60_000 : AUTH_DEADLINE_MS);
         }),
       ]);
       const now = performance.now();
@@ -183,7 +136,7 @@ export function useAuthSession() {
       const updatedCredentials = attempt.kind === 'setup' && (successful || result.status === 'configured-without-biometrics')
         ? { ...credentials, pin: true }
         : undefined;
-      const unlocked = session.finish(generation, successful, now, updatedCredentials);
+      const unlocked = session.finish(generation, successful, now, updatedCredentials, usesBiometricDialog);
       recordAuthPhase('session-update', now);
       if (unlocked) layoutStart.current = started;
       if (result.status === 'invalid' || result.status === 'locked') {
@@ -209,11 +162,6 @@ export function useAuthSession() {
     }
   }
 
-  function continueInDevFallback() {
-    if (!IS_DEV_RUNTIME || !devFallbackAvailable) return;
-    unlockDevSession();
-  }
-
   function financeLayout() {
     if (layoutStart.current !== null) {
       recordAuthPhase('credential-to-finance-layout', layoutStart.current);
@@ -222,10 +170,9 @@ export function useAuthSession() {
   }
 
   return {
-    state, foreground, pending, message, devFallbackAvailable, authenticate, initialize,
-    continueInDevFallback, financeLayout,
+    state, foreground, pending, message, authenticate, initialize, financeLayout,
     security: {
-      lock: session.lock,
+      lock: session.lockManually,
       activity: () => session.activity(performance.now()),
     },
   };

@@ -14,7 +14,9 @@ export class LocalSession {
   private state: SessionState = { status: 'initializing' };
   private readonly listeners = new Set<() => void>();
   private active = false;
+  private inactive = false;
   private backgroundAt: { monotonic: number; wall: number } | null = null;
+  private deferredUnlock: { generation: number; credentials: Credentials; expiresAt: number } | null = null;
   private lastActivity = 0;
   private generation = 0;
   private biometricPromptUsed = false;
@@ -32,12 +34,14 @@ export class LocalSession {
 
   initialize(credentials: Credentials | null): void {
     this.generation += 1;
+    this.deferredUnlock = null;
     this.publish(credentials ? { status: 'locked', credentials } : { status: 'error' });
   }
 
   setAppState(next: string, now: number, wallTime: number, interactionAge?: number): void {
     if (next !== 'active') this.checkInactivity(now, interactionAge);
     this.active = next === 'active';
+    this.inactive = next === 'inactive';
     if (next === 'background') {
       this.backgroundAt ??= { monotonic: now, wall: wallTime };
       if (this.state.status === 'authenticating') this.lock();
@@ -45,12 +49,23 @@ export class LocalSession {
     if (this.active && this.backgroundAt !== null) {
       const elapsedWall = wallTime - this.backgroundAt.wall;
       const elapsedMonotonic = now - this.backgroundAt.monotonic;
+      const idleAtBackground = this.backgroundAt.monotonic - this.lastActivity;
       this.backgroundAt = null;
-      if (elapsedWall < 0 || Math.max(elapsedWall, elapsedMonotonic) >= LOCK_AFTER_MS) this.lock();
-      // Foreground inactivity and time minimized are independent.
-      this.lastActivity = now;
+      if (this.state.status === 'unlocked') {
+        const idle = idleAtBackground + Math.max(elapsedWall, elapsedMonotonic);
+        if (elapsedWall < 0 || idle >= LOCK_AFTER_MS) {
+          this.lock();
+        } else {
+          this.lastActivity = now - idle;
+        }
+      }
     } else if (this.active) {
       this.checkInactivity(now, interactionAge);
+      const deferred = this.deferredUnlock;
+      if (deferred) {
+        this.deferredUnlock = null;
+        this.finish(deferred.generation, now < deferred.expiresAt, now, deferred.credentials);
+      }
     }
   }
 
@@ -80,9 +95,16 @@ export class LocalSession {
     return generation;
   }
 
-  finish(generation: number, authorized: boolean, now: number, credentials?: Credentials): boolean {
+  finish(generation: number, authorized: boolean, now: number, credentials?: Credentials,
+    allowInactiveBiometricResult = false): boolean {
     if (this.state.status !== 'authenticating' || generation !== this.generation) return false;
     const nextCredentials = credentials ?? this.state.credentials;
+    if (authorized && nextCredentials.pin && allowInactiveBiometricResult &&
+        this.inactive && this.backgroundAt === null) {
+      // The OS can deliver the biometric result before dismissing its dialog.
+      this.deferredUnlock = { generation, credentials: nextCredentials, expiresAt: now + AUTH_DEADLINE_MS };
+      return false;
+    }
     const unlocked = authorized && this.active && nextCredentials.pin;
     if (unlocked) {
       this.lastActivity = now;
@@ -99,8 +121,14 @@ export class LocalSession {
     return this.active && this.state.status === 'authenticating' && this.generation === generation;
   }
 
+  lockManually = (): void => {
+    this.biometricPromptUsed = true;
+    this.lock();
+  };
+
   lock = (): void => {
     this.generation += 1;
+    this.deferredUnlock = null;
     if ('credentials' in this.state && this.state.status !== 'locked') {
       this.publish({ status: 'locked', credentials: this.state.credentials });
     }

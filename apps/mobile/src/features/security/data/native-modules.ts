@@ -15,9 +15,19 @@ export type LocalAuthenticationApi = Pick<
   | 'authenticateAsync'
 >;
 
+async function rejectUnavailableStorage(): Promise<never> {
+  throw new Error('SecureStore native module is unavailable');
+}
+
+export const unavailableSecureStore: SecureStoreApi = {
+  getItemAsync: rejectUnavailableStorage,
+  setItemAsync: rejectUnavailableStorage,
+  deleteItemAsync: rejectUnavailableStorage,
+};
+
 /**
  * Verifica de forma silenciosa si un módulo nativo de Expo está compilado en
- * el binario actual usando `requireOptionalNativeModule` de `expo-modules-core`,
+ * el binario actual usando `requireOptionalNativeModule` de `expo`,
  * evitando que `require('expo-secure-store')` o `require('expo-local-authentication')`
  * disparen un error rojo en LogBox en Development Builds antiguos.
  */
@@ -30,11 +40,11 @@ function hasExpoNativeModule(moduleName: string): boolean {
 
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const core = require('expo-modules-core') as {
+    const core = require('expo') as {
       requireOptionalNativeModule?: (name: string) => unknown;
     };
     if (typeof core.requireOptionalNativeModule === 'function') {
-      return core.requireOptionalNativeModule(moduleName) !== null;
+      return core.requireOptionalNativeModule(moduleName) != null;
     }
     return false;
   } catch {
