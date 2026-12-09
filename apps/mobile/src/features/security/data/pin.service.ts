@@ -4,12 +4,10 @@ import { derivePinVerifier } from './pin-kdf';
 import { CredentialKdfUnavailableError } from './kdf-error';
 import { measureAuthPhase, recordAuthPhase } from './auth-performance';
 import {
-  isNativeSecureStoreAvailable,
   loadOptionalSecureStore,
+  unavailableSecureStore,
 } from './native-modules';
 import { AUTH_DEADLINE_MS } from './session';
-
-export { isNativeSecureStoreAvailable };
 
 const PIN_RECORD_KEY = 'ahorraso.local-pin.record.v1';
 const PIN_SECRET_KEY = 'ahorraso.local-pin.secret.v1';
@@ -32,18 +30,6 @@ interface PinStorage {
   setItemAsync(key: string, value: string): Promise<void>;
   deleteItemAsync(key: string): Promise<void>;
 }
-
-const memoryPinStore = new Map<string, string>();
-
-const fallbackPinStorage: PinStorage = {
-  getItemAsync: async (key: string) => memoryPinStore.get(key) ?? null,
-  setItemAsync: async (key: string, value: string) => {
-    memoryPinStore.set(key, value);
-  },
-  deleteItemAsync: async (key: string) => {
-    memoryPinStore.delete(key);
-  },
-};
 
 type DeriveVerifier = (
   pin: string,
@@ -137,7 +123,7 @@ export class PinService {
   private operationQueue: Promise<void> = Promise.resolve();
 
   constructor(options: PinServiceOptions = {}) {
-    this.storage = options.storage ?? loadOptionalSecureStore() ?? fallbackPinStorage;
+    this.storage = options.storage ?? loadOptionalSecureStore() ?? unavailableSecureStore;
     this.randomBytes = options.randomBytes ?? Crypto.getRandomBytesAsync;
     this.deriveVerifier = options.deriveVerifier ?? derivePinVerifier;
     this.now = options.now ?? Date.now;

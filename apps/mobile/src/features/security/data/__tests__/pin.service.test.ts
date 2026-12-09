@@ -1,9 +1,24 @@
 import { createHash } from 'node:crypto';
+import * as nativeModules from '../native-modules';
 import {
   PinService,
   PinServiceError,
   type PinServiceErrorCode,
 } from '../pin.service';
+
+it('fails closed if SecureStore is absent, even with an available verifier', async () => {
+  const loadStore = jest.spyOn(nativeModules, 'loadOptionalSecureStore').mockReturnValue(null);
+  try {
+    const deriveVerifier = jest.fn<Promise<string>, [string, string, Uint8Array]>();
+    const service = new PinService({ deriveVerifier });
+    await expect(service.hasPin()).rejects.toMatchObject({ code: 'STORAGE_ERROR' });
+    await expect(service.configurePin('123456', '123456')).rejects.toMatchObject({ code: 'STORAGE_ERROR' });
+    await expect(service.validatePin('123456')).resolves.toEqual({ status: 'error' });
+    expect(deriveVerifier).not.toHaveBeenCalled();
+  } finally {
+    loadStore.mockRestore();
+  }
+});
 
 class MemorySecureStore {
   readonly values = new Map<string, string>();

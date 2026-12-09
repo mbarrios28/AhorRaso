@@ -15,6 +15,17 @@ class Pbkdf2HmacSha256Test {
     )
   }
 
+  @Test
+  fun matchesTheLegacyPasswordVerifier() {
+    val secret = "0123456789abcdef".repeat(4)
+    val salt = "000102030405060708090a0b0c0d0e0f"
+
+    assertEquals(
+      "724047172a3e4733c8a02251e6da68323eae2f861fed18d821ab4ab58b7c6ad9",
+      Pbkdf2HmacSha256.deriveCredentialVerifier("legacy fixture", secret, salt)
+    )
+  }
+
   @Test(expected = IllegalArgumentException::class)
   fun rejectsInvalidPinInput() {
     Pbkdf2HmacSha256.deriveVerifier(

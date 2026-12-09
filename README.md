@@ -94,7 +94,9 @@ La plataforma resuelve los problemas más comunes de la gestión financiera manu
 - Las contraseñas de instalaciones anteriores se conservan para configurar su primer PIN o recuperar un PIN olvidado. El acceso cotidiano usa el PIN de AhorRaso o la biometría del dispositivo.
 - El navegador financiero se monta después de autenticar. Se bloquea al arrancar, tras 60 segundos de inactividad o al regresar después de permanecer al menos 60 segundos en segundo plano.
 - Los verificadores se guardan en SecureStore y Android deriva el PIN con PBKDF2-HMAC-SHA-256 nativo. La base SQLite financiera usa el almacenamiento privado de la app y carece de cifrado propio.
+- La app mantiene bloqueadas las rutas financieras cuando el binario carece de SecureStore o del módulo criptográfico requerido en Android. Para validar HU-06 en el teléfono, usa una compilación de desarrollo con ambos módulos.
 - **Validación en Android.** Tres desbloqueos en la compilación de desarrollo dieron una mediana de **3,26 s** y un máximo de **3,28 s** desde Confirmar hasta el layout financiero. Sigue pendiente la meta de 2 s. El rechazo del PIN incorrecto y el alta sin biometría utilizable están cubiertos por pruebas automatizadas. Su verificación física y la medición con un APK de distribución quedan pendientes.
+- Para repetir la medición, inicia Metro con `EXPO_PUBLIC_AUTH_TIMING=1`, desbloquea por PIN varias veces y toma la mediana de las fases `kdf` y `credential-to-finance-layout` en los mensajes `[auth-timing]`. Esos mensajes contienen el nombre de la fase y su duración en milisegundos.
 
 ---
 
