@@ -223,3 +223,44 @@ describe('PinService', () => {
     expect(storage.values.size).toBe(0);
   });
 });
+
+it('bounds the queue wait and skips an attempt that already timed out', async () => {
+  const storage = new MemorySecureStore();
+  let endDerivation: ((value: string) => void) | undefined;
+  const derive = jest.fn(testDeriveVerifier);
+  const service = new PinService({ storage, deriveVerifier: derive, randomBytes: makeRandomBytes() });
+  await configure(service);
+  derive.mockImplementationOnce(() => new Promise((resolve) => { endDerivation = resolve; }));
+  jest.useFakeTimers();
+  try {
+    const pending = service.validatePin('123456');
+    const queued = service.validatePin('123456');
+    await jest.advanceTimersByTimeAsync(15_000);
+    await expect(pending).resolves.toEqual({ status: 'error' });
+    await expect(queued).resolves.toEqual({ status: 'error' });
+    expect(derive).toHaveBeenCalledTimes(2);
+    endDerivation?.('0'.repeat(64));
+    await jest.advanceTimersByTimeAsync(0);
+    expect(derive).toHaveBeenCalledTimes(2);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('keeps the password credential separate from the existing PIN and its retry state', async () => {
+  const storage = new MemorySecureStore();
+  const pin = makeService(storage);
+  const account = new PinService({
+    storage,
+    randomBytes: makeRandomBytes(),
+    deriveVerifier: testDeriveVerifier,
+    keys: { record: 'account.record', secret: 'account.secret' },
+    isValidInput: (value) => value.length >= 12,
+  });
+  await configure(pin);
+  await account.configurePin('fixture password', 'fixture password');
+  await expect(pin.validatePin('654321')).resolves.toMatchObject({ status: 'invalid' });
+  await expect(account.validatePin('fixture password')).resolves.toEqual({ status: 'valid' });
+  await pin.replaceConfiguredPin('654321', '654321');
+  await expect(pin.validatePin('654321')).resolves.toEqual({ status: 'valid' });
+});

@@ -1,3 +1,4 @@
+import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import {
   BiometricService,
@@ -294,4 +295,36 @@ describe('BiometricService', () => {
       status: 'error',
     });
   });
+});
+
+describe('enrollment-bound biometric unlock', () => {
+  it('rejects missing and invalidated bindings, including cancellation', async () => {
+    const storage = new MemorySecureStore();
+    const authentication = makeAuthentication();
+    const binding = {
+      enable: jest.fn(async () => {}),
+      verify: jest.fn(async () => true),
+    };
+    const service = new BiometricService({ storage, authentication, pinAccess: makePinAccess(), binding });
+    await expect(service.unlock()).resolves.toBe(false);
+    expect(binding.verify).not.toHaveBeenCalled();
+    await expect(service.enable()).resolves.toEqual({ status: 'enabled' });
+    await expect(service.unlock()).resolves.toBe(true);
+    binding.verify.mockResolvedValueOnce(false);
+    await expect(service.unlock()).resolves.toBe(false);
+    binding.verify.mockRejectedValueOnce(new Error('cancelled or locked out'));
+    await expect(service.unlock()).resolves.toBe(false);
+    authentication.isEnrolledAsync.mockResolvedValueOnce(false);
+    await expect(service.unlock()).resolves.toBe(false);
+    expect(binding.verify).toHaveBeenCalledTimes(3);
+  });
+});
+
+it('offers activation only with enrolled biometrics usable by the protected store', async () => {
+  const { service, authentication } = makeService();
+  jest.mocked(SecureStore.canUseBiometricAuthentication).mockReturnValueOnce(false);
+  await expect(service.isUsable()).resolves.toBe(false);
+  authentication.isEnrolledAsync.mockResolvedValueOnce(false);
+  await expect(service.isUsable()).resolves.toBe(false);
+  await expect(service.isUsable()).resolves.toBe(true);
 });

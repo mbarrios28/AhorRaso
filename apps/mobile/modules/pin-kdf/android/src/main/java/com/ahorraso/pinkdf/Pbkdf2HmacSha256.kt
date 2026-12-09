@@ -14,14 +14,18 @@ internal object Pbkdf2HmacSha256 {
     require(pin.length == 6 && pin.all { it in '0'..'9' }) {
       "PIN must contain six digits"
     }
+    return deriveCredentialVerifier(pin, secret, saltHex)
+  }
+
+  fun deriveCredentialVerifier(credential: String, secret: String, saltHex: String): String {
     require(secret.length == SECRET_HEX_LENGTH && secret.all(::isHexDigit)) {
       "Secret must be 32 bytes encoded as hexadecimal"
     }
 
     val salt = decodeHex(saltHex, SALT_BYTES)
-    val password = CharArray(pin.length + secret.length)
-    pin.toCharArray().copyInto(password, destinationOffset = 0)
-    secret.toCharArray().copyInto(password, destinationOffset = pin.length)
+    val password = CharArray(credential.length + secret.length)
+    credential.toCharArray(password, destinationOffset = 0)
+    secret.toCharArray(password, destinationOffset = credential.length)
     val keySpec = PBEKeySpec(password, salt, ITERATIONS, OUTPUT_BITS)
 
     try {

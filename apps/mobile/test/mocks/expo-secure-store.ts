@@ -19,3 +19,5 @@ export const SecureStore = {
 };
 
 export default SecureStore;
+
+export const canUseBiometricAuthentication = jest.fn(() => true);

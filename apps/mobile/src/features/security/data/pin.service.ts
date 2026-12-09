@@ -1,7 +1,15 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import * as Crypto from 'expo-crypto';
-import * as SecureStore from 'expo-secure-store';
 import { derivePinVerifier } from './pin-kdf';
+import { CredentialKdfUnavailableError } from './kdf-error';
+import { measureAuthPhase, recordAuthPhase } from './auth-performance';
+import {
+  isNativeSecureStoreAvailable,
+  loadOptionalSecureStore,
+} from './native-modules';
+import { AUTH_DEADLINE_MS } from './session';
+
+export { isNativeSecureStoreAvailable };
 
 const PIN_RECORD_KEY = 'ahorraso.local-pin.record.v1';
 const PIN_SECRET_KEY = 'ahorraso.local-pin.secret.v1';
@@ -25,6 +33,18 @@ interface PinStorage {
   deleteItemAsync(key: string): Promise<void>;
 }
 
+const memoryPinStore = new Map<string, string>();
+
+const fallbackPinStorage: PinStorage = {
+  getItemAsync: async (key: string) => memoryPinStore.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => {
+    memoryPinStore.set(key, value);
+  },
+  deleteItemAsync: async (key: string) => {
+    memoryPinStore.delete(key);
+  },
+};
+
 type DeriveVerifier = (
   pin: string,
   secret: string,
@@ -36,6 +56,8 @@ interface PinServiceOptions {
   randomBytes?: (byteCount: number) => Promise<Uint8Array>;
   deriveVerifier?: DeriveVerifier;
   now?: () => number;
+  keys?: { record: string; secret: string };
+  isValidInput?: (credential: string) => boolean;
 }
 
 export type PinValidationResult =
@@ -43,6 +65,7 @@ export type PinValidationResult =
   | { status: 'invalid'; retryAfterSeconds: number }
   | { status: 'locked'; retryAfterSeconds: number }
   | { status: 'not-configured' }
+  | { status: 'unavailable' }
   | { status: 'error' };
 
 export type PinServiceErrorCode =
@@ -50,7 +73,8 @@ export type PinServiceErrorCode =
   | 'CONFIRMATION_MISMATCH'
   | 'ALREADY_CONFIGURED'
   | 'STORAGE_ERROR'
-  | 'CRYPTO_ERROR';
+  | 'CRYPTO_ERROR'
+  | 'KDF_UNAVAILABLE';
 
 export class PinServiceError extends Error {
   constructor(readonly code: PinServiceErrorCode) {
@@ -60,7 +84,7 @@ export class PinServiceError extends Error {
 }
 
 function isValidPin(pin: string): boolean {
-  return /^\d{6}$/.test(pin);
+  return pin.length === 6 && /^\d{6}$/.test(pin);
 }
 
 function isHex(value: string, length: number): boolean {
@@ -108,13 +132,17 @@ export class PinService {
   private readonly randomBytes: (byteCount: number) => Promise<Uint8Array>;
   private readonly deriveVerifier: DeriveVerifier;
   private readonly now: () => number;
+  private readonly keys: { record: string; secret: string };
+  private readonly isValidInput: (credential: string) => boolean;
   private operationQueue: Promise<void> = Promise.resolve();
 
   constructor(options: PinServiceOptions = {}) {
-    this.storage = options.storage ?? SecureStore;
+    this.storage = options.storage ?? loadOptionalSecureStore() ?? fallbackPinStorage;
     this.randomBytes = options.randomBytes ?? Crypto.getRandomBytesAsync;
     this.deriveVerifier = options.deriveVerifier ?? derivePinVerifier;
     this.now = options.now ?? Date.now;
+    this.keys = options.keys ?? { record: PIN_RECORD_KEY, secret: PIN_SECRET_KEY };
+    this.isValidInput = options.isValidInput ?? isValidPin;
   }
 
   async hasPin(): Promise<boolean> {
@@ -148,22 +176,24 @@ export class PinService {
         blockedUntil: 0,
       };
 
-      await this.setItem(PIN_SECRET_KEY, secret);
+      await this.setItem(this.keys.secret, secret);
       try {
-        await this.setItem(PIN_RECORD_KEY, JSON.stringify(record));
+        await this.setItem(this.keys.record, JSON.stringify(record));
       } catch {
-        await this.deleteItem(PIN_SECRET_KEY);
+        await this.deleteItem(this.keys.secret);
         throw new PinServiceError('STORAGE_ERROR');
       }
     });
   }
 
   async validatePin(pin: string): Promise<PinValidationResult> {
-    if (!isValidPin(pin)) return { status: 'invalid', retryAfterSeconds: 0 };
+    if (!this.isValidInput(pin)) return { status: 'invalid', retryAfterSeconds: 0 };
     try {
       return await this.exclusive(() => this.validateStoredPin(pin));
-    } catch {
-      return { status: 'error' };
+    } catch (error) {
+      return { status: error instanceof PinServiceError && error.code === 'KDF_UNAVAILABLE'
+        ? 'unavailable'
+        : 'error' };
     }
   }
 
@@ -172,7 +202,7 @@ export class PinService {
     newPin: string,
     confirmation: string
   ): Promise<PinValidationResult> {
-    if (!isValidPin(newPin)) {
+    if (!this.isValidInput(newPin)) {
       throw new PinServiceError('INVALID_FORMAT');
     }
     if (newPin !== confirmation) {
@@ -181,7 +211,7 @@ export class PinService {
 
     try {
       return await this.exclusive(async () => {
-        if (!isValidPin(currentPin)) {
+        if (!this.isValidInput(currentPin)) {
           return { status: 'invalid', retryAfterSeconds: 0 };
         }
 
@@ -197,7 +227,7 @@ export class PinService {
           secret,
           hexToBytes(record.salt)
         );
-        if (!constantTimeEqual(record.verifier, currentVerifier)) {
+        if (!this.compare(record.verifier, currentVerifier)) {
           return this.recordFailure(record);
         }
 
@@ -212,9 +242,28 @@ export class PinService {
         });
         return { status: 'valid' };
       });
-    } catch {
-      return { status: 'error' };
+    } catch (error) {
+      return { status: error instanceof PinServiceError && error.code === 'KDF_UNAVAILABLE'
+        ? 'unavailable'
+        : 'error' };
     }
+  }
+
+  async replaceConfiguredPin(pin: string, confirmation: string): Promise<void> {
+    this.assertPin(pin);
+    if (pin !== confirmation) throw new PinServiceError('CONFIRMATION_MISMATCH');
+    await this.exclusive(async () => {
+      if (!(await this.readRecord())) throw new PinServiceError('STORAGE_ERROR');
+      const secret = await this.readSecret();
+      const salt = await this.createRandomBytes(SALT_BYTES);
+      await this.saveRecord({
+        version: 1,
+        salt: bytesToHex(salt),
+        verifier: await this.createVerifier(pin, secret, salt),
+        failedAttempts: 0,
+        blockedUntil: 0,
+      });
+    });
   }
 
   private async validateStoredPin(pin: string): Promise<PinValidationResult> {
@@ -230,7 +279,7 @@ export class PinService {
       secret,
       hexToBytes(record.salt)
     );
-    if (!constantTimeEqual(record.verifier, verifier)) {
+    if (!this.compare(record.verifier, verifier)) {
       return this.recordFailure(record);
     }
 
@@ -264,12 +313,12 @@ export class PinService {
   }
 
   private async readRecord(): Promise<PinRecord | null> {
-    const value = await this.getItem(PIN_RECORD_KEY);
+    const value = await this.getItem(this.keys.record);
     return value === null ? null : parseRecord(value);
   }
 
   private async readSecret(): Promise<string> {
-    const secret = await this.getItem(PIN_SECRET_KEY);
+    const secret = await this.getItem(this.keys.secret);
     if (!secret || !isHex(secret, SECRET_BYTES * 2)) {
       throw new PinServiceError('STORAGE_ERROR');
     }
@@ -295,16 +344,30 @@ export class PinService {
     secret: string,
     salt: Uint8Array
   ): Promise<string> {
-    const verifier = await this.deriveVerifier(pin, secret, salt);
+    let verifier: string;
+    try {
+      verifier = await measureAuthPhase('kdf', () => this.deriveVerifier(pin, secret, salt));
+    } catch (error) {
+      throw new PinServiceError(error instanceof CredentialKdfUnavailableError
+        ? 'KDF_UNAVAILABLE'
+        : 'CRYPTO_ERROR');
+    }
     if (!isHex(verifier, KDF_OUTPUT_BYTES * 2)) {
       throw new PinServiceError('CRYPTO_ERROR');
     }
     return verifier.toLowerCase();
   }
 
+  private compare(left: string, right: string): boolean {
+    const start = performance.now();
+    const equal = constantTimeEqual(left, right);
+    recordAuthPhase('compare', start);
+    return equal;
+  }
+
   private async getItem(key: string): Promise<string | null> {
     try {
-      return await this.storage.getItemAsync(key);
+      return await measureAuthPhase('secure-read', () => this.storage.getItemAsync(key));
     } catch {
       throw new PinServiceError('STORAGE_ERROR');
     }
@@ -312,7 +375,7 @@ export class PinService {
 
   private async setItem(key: string, value: string): Promise<void> {
     try {
-      await this.storage.setItemAsync(key, value);
+      await measureAuthPhase('secure-write', () => this.storage.setItemAsync(key, value));
     } catch {
       throw new PinServiceError('STORAGE_ERROR');
     }
@@ -327,22 +390,40 @@ export class PinService {
   }
 
   private async saveRecord(record: PinRecord): Promise<void> {
-    await this.setItem(PIN_RECORD_KEY, JSON.stringify(record));
+    await this.setItem(this.keys.record, JSON.stringify(record));
   }
 
   private assertPin(pin: string): void {
-    if (!isValidPin(pin)) {
+    if (!this.isValidInput(pin)) {
       throw new PinServiceError('INVALID_FORMAT');
     }
   }
 
   private async exclusive<T>(operation: () => Promise<T>): Promise<T> {
-    const current = this.operationQueue.then(operation);
+    const queued = performance.now();
+    let expired = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const current = this.operationQueue.then(() => {
+      if (expired) throw new PinServiceError('STORAGE_ERROR');
+      recordAuthPhase('queue', queued);
+      return operation();
+    });
     this.operationQueue = current.then(
       () => undefined,
       () => undefined
     );
-    return current;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        expired = true;
+        reject(new PinServiceError('STORAGE_ERROR'));
+      }, AUTH_DEADLINE_MS);
+    });
+    try {
+      return await Promise.race([current, deadline]);
+    } finally {
+      // The queue still awaits the real operation, including any writes.
+      clearTimeout(timer);
+    }
   }
 }
 

@@ -28,12 +28,9 @@ export const DEFAULT_CATEGORIES = [
   { name: 'Deudas y obligaciones', type: 'expense' as const, icon: 'CreditCard', color: '#DF6C6B', sortOrder: 9 },
   { name: 'Otros gastos', type: 'expense' as const, icon: 'Tag', color: '#64748B', sortOrder: 10 },
   // ── Ingresos ──
-  { name: 'Sueldo', type: 'income' as const, icon: 'Wallet', color: '#10B981', sortOrder: 7 },
-  { name: 'Propina', type: 'income' as const, icon: 'Gift', color: '#22C55E', sortOrder: 8 },
-  { name: 'Trabajo independiente', type: 'income' as const, icon: 'Briefcase', color: '#0EA371', sortOrder: 9 },
-  { name: 'Negocios', type: 'income' as const, icon: 'Store', color: '#14B8A6', sortOrder: 10 },
-  { name: 'Inversiones', type: 'income' as const, icon: 'TrendingUp', color: '#3B82F6', sortOrder: 11 },
-  { name: 'Otros ingresos', type: 'income' as const, icon: 'Coins', color: '#64748B', sortOrder: 12 },
+  { name: 'Sueldo', type: 'income' as const, icon: 'Wallet', color: '#10B981', sortOrder: 11 },
+  { name: 'Propina', type: 'income' as const, icon: 'Gift', color: '#22C55E', sortOrder: 12 },
+  { name: 'Otros ingresos', type: 'income' as const, icon: 'Coins', color: '#64748B', sortOrder: 13 },
 ] as const;
 
 /**
@@ -125,6 +122,30 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_tx_user_merchant ON transactions (user_id, merchant_id);
     CREATE INDEX IF NOT EXISTS idx_tx_user_updated ON transactions (user_id, updated_at);
 
+    -- Tabla: budgets (RF-006: Presupuestos por Categoría)
+    CREATE TABLE IF NOT EXISTS budgets (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      category_id TEXT NOT NULL,
+      amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+      period_type TEXT NOT NULL CHECK (period_type IN ('weekly', 'biweekly', 'monthly')),
+      period_start TEXT NOT NULL,
+      period_end TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      client_updated_at TEXT NOT NULL,
+      updated_at TEXT,
+      deleted_at TEXT,
+      CHECK (period_end >= period_start)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_budgets_user_period ON budgets (user_id, period_start DESC);
+    CREATE INDEX IF NOT EXISTS idx_budgets_user_cat ON budgets (user_id, category_id);
+
+    -- Índice único parcial para evitar presupuestos duplicados en el mismo periodo (RNF-009)
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_budgets_unique_period 
+      ON budgets (user_id, category_id, period_start, period_type) 
+      WHERE deleted_at IS NULL;
+
     -- Tabla: outbox
     CREATE TABLE IF NOT EXISTS outbox (
       id TEXT PRIMARY KEY,
@@ -139,7 +160,137 @@ export function initDatabase(): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_outbox_queue ON outbox (next_attempt_at, created_at);
+
+    -- Tabla: voice_learning (RF-003: Autoaprendizaje adaptativo de voz)
+    CREATE TABLE IF NOT EXISTS voice_learning (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      phrase TEXT NOT NULL,
+      category_id TEXT NOT NULL,
+      merchant_name TEXT,
+      hit_count INTEGER DEFAULT 1 NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_voice_learning_user_phrase ON voice_learning (user_id, phrase);
+
+    -- Tabla: notification_prefs (RF-010: Preferencias de Alertas)
+    CREATE TABLE IF NOT EXISTS notification_prefs (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      enabled INTEGER DEFAULT 1 NOT NULL,
+      thresholds TEXT DEFAULT '[50,80,100]' NOT NULL,
+      channel_in_app INTEGER DEFAULT 1 NOT NULL,
+      channel_push INTEGER DEFAULT 0 NOT NULL,
+      created_at TEXT NOT NULL,
+      client_updated_at TEXT NOT NULL,
+      updated_at TEXT,
+      deleted_at TEXT
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_notification_prefs_user ON notification_prefs (user_id);
+
+    -- Tabla: budget_alerts_history (RF-011 / RNF-010: Historial Anti-Spam)
+    CREATE TABLE IF NOT EXISTS budget_alerts_history (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      budget_id TEXT NOT NULL,
+      category_id TEXT NOT NULL,
+      threshold_percent INTEGER NOT NULL,
+      period_start TEXT NOT NULL,
+      period_end TEXT NOT NULL,
+      spent_cents INTEGER NOT NULL,
+      budget_amount_cents INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_budget_alerts_user_date ON budget_alerts_history (user_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_budget_alerts_budget ON budget_alerts_history (budget_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_budget_alerts_history_unique 
+      ON budget_alerts_history (user_id, budget_id, period_start, threshold_percent);
+
+    -- Tabla: savings_goals (RF-007 / RF-014: Metas de Ahorro y Simulación)
+    CREATE TABLE IF NOT EXISTS savings_goals (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      target_amount_cents INTEGER NOT NULL CHECK (target_amount_cents > 0),
+      current_amount_cents INTEGER DEFAULT 0 NOT NULL CHECK (current_amount_cents >= 0),
+      periodic_savings_cents INTEGER NOT NULL CHECK (periodic_savings_cents > 0),
+      frequency TEXT NOT NULL CHECK (frequency IN ('weekly', 'biweekly', 'monthly')),
+      target_date TEXT NOT NULL,
+      status TEXT DEFAULT 'active' NOT NULL CHECK (status IN ('active', 'completed', 'cancelled')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT,
+      deleted_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_savings_goals_user_status ON savings_goals (user_id, status);
+    CREATE INDEX IF NOT EXISTS idx_savings_goals_user_date ON savings_goals (user_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS debts (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 80),
+      outstanding_balance_cents INTEGER NOT NULL
+        CHECK (typeof(outstanding_balance_cents) = 'integer' AND outstanding_balance_cents BETWEEN 1 AND 9007199254740991),
+      annual_interest_rate_bps INTEGER NOT NULL
+        CHECK (typeof(annual_interest_rate_bps) = 'integer' AND annual_interest_rate_bps BETWEEN 0 AND 9007199254740991),
+      minimum_payment_cents INTEGER NOT NULL
+        CHECK (typeof(minimum_payment_cents) = 'integer' AND minimum_payment_cents BETWEEN 0 AND outstanding_balance_cents),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_debts_user ON debts (user_id);
+
+    -- Tabla: ai_cache (RF-012 / RF-013: Caché Local de Analítica de Consumo y Recomendaciones)
+    CREATE TABLE IF NOT EXISTS ai_cache (
+      cache_key TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      data_hash TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_ai_cache_user ON ai_cache (user_id);
+
+    -- Tabla: user_achievements (HU-12 / RF-019: Insignias y Micro-recompensas)
+    CREATE TABLE IF NOT EXISTS user_achievements (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      badge_code TEXT NOT NULL,
+      unlocked_at TEXT NOT NULL,
+      notified INTEGER DEFAULT 0 NOT NULL CHECK (notified IN (0, 1)),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_user_achievements_user ON user_achievements (user_id, unlocked_at DESC);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_user_achievements_unique ON user_achievements (user_id, badge_code);
+
+    -- Tabla: education_progress (HU-11 / RF-016: Progreso de Educación Financiera)
+    CREATE TABLE IF NOT EXISTS education_progress (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      tip_id TEXT NOT NULL,
+      read_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_education_progress_user ON education_progress (user_id, read_at DESC);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_education_progress_unique ON education_progress (user_id, tip_id);
   `);
+
+  // Existing installations may predate the nullable columns in the Drizzle schema.
+  // Access credentials are provisioned separately in SecureStore.
+  const profileColumns = sqliteDb.getAllSync<{ name: string }>('PRAGMA table_info(profile)');
+  if (!profileColumns.some(({ name }) => name === 'password_hash')) {
+    sqliteDb.execSync('ALTER TABLE profile ADD COLUMN password_hash TEXT');
+  }
+  if (!profileColumns.some(({ name }) => name === 'pin_hash')) {
+    sqliteDb.execSync('ALTER TABLE profile ADD COLUMN pin_hash TEXT');
+  }
 
   // 2. Sembrado de Profile inicial (DEV_USER_ID)
   const now = new Date().toISOString();
@@ -167,13 +318,7 @@ export function initDatabase(): void {
     );
   }
 
-
-
   // 3. Sembrado de Categorías iniciales por defecto (idempotente por fila).
-  //    Se inserta únicamente si no existe una categoría ACTIVA con el mismo
-  //    (nombre normalizado, tipo). Así se respeta el índice único parcial
-  //    `idx_categories_unique_name` y jamás se duplican ni se pisan categorías
-  //    personalizadas del usuario, sin importar cuántas veces se ejecute.
   const existingActive = sqliteDb.getAllSync<{ name: string; type: string }>(
     'SELECT name, type FROM categories WHERE user_id = ? AND deleted_at IS NULL',
     [DEV_USER_ID]
@@ -197,11 +342,22 @@ export function initDatabase(): void {
     inserted += 1;
   }
 
-
-
   if (inserted > 0) {
     console.info(`[initDatabase] Semilla de categorías: ${inserted} categorías por defecto añadidas.`);
   }
 
-
+  // 4. Sembrado de Preferencias de Alertas (DEV_USER_ID)
+  const existingPrefs = sqliteDb.getFirstSync<any>(
+    'SELECT id FROM notification_prefs WHERE user_id = ?',
+    [DEV_USER_ID]
+  );
+  if (!existingPrefs) {
+    const prefsId = Crypto.randomUUID();
+    sqliteDb.runSync(
+      `INSERT INTO notification_prefs (
+        id, user_id, enabled, thresholds, channel_in_app, channel_push, created_at, client_updated_at
+      ) VALUES (?, ?, 1, ?, 1, 0, ?, ?)`,
+      [prefsId, DEV_USER_ID, '[50,80,100]', now, now]
+    );
+  }
 }

@@ -2,12 +2,13 @@
  * Pruebas de integración de la inicialización y la semilla de categorías
  * (RF-005): idempotencia, ausencia de duplicados y respeto de datos del usuario.
  */
-import { sqliteDb, db, categories, Category } from '@/core/db';
+import { sqliteDb, db, categories, Category, profile } from '@/core/db';
 import { initDatabase, DEFAULT_CATEGORIES } from '@/core/db/init';
 import { DEV_USER_ID } from '@/core/dev/constants';
 import { resetDatabase, countRows } from '../../../../test/helpers/test-db';
 import { categoriesRepository } from '../../../features/categories/data/categories.repository';
 import { CategoryError } from '../../../features/categories/domain/errors';
+import { dashboardRepository } from '../../../features/dashboard/data/dashboard.repository';
 
 const expenseDefaults = DEFAULT_CATEGORIES.filter((c) => c.type === 'expense');
 const incomeDefaults = DEFAULT_CATEGORIES.filter((c) => c.type === 'income');
@@ -27,7 +28,7 @@ describe('initDatabase (DDL + semilla de categorías)', () => {
     jest.restoreAllMocks();
   });
 
-  it('crea el catálogo completo de categorías por defecto (10 gastos + 6 ingresos)', () => {
+  it('crea el catálogo completo de categorías por defecto (10 gastos + 3 ingresos)', () => {
     initDatabase();
 
     const seeded = allDevCategories();
@@ -41,8 +42,9 @@ describe('initDatabase (DDL + semilla de categorías)', () => {
     expect(names).toContain('Alimentación');
     expect(names).toContain('Diversión');
     expect(names).toContain('Sueldo');
+    expect(names).toContain('Propina');
+    expect(names).toContain('Otros ingresos');
     expect(names).toContain('Vivienda');
-    expect(names).toContain('Trabajo independiente');
   });
 
   it('es idempotente: re-ejecutarla 3 veces no duplica categorías', () => {
@@ -54,6 +56,21 @@ describe('initDatabase (DDL + semilla de categorías)', () => {
     expect(countRows('categories')).toBe(DEFAULT_CATEGORIES.length);
     const names = allDevCategories().map((c) => `${c.type}::${c.name}`);
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('migrates a legacy profile for full-row reads without changing financial data', () => {
+    initDatabase();
+    sqliteDb.execSync('ALTER TABLE profile DROP COLUMN password_hash; ALTER TABLE profile DROP COLUMN pin_hash;');
+    sqliteDb.runSync('UPDATE profile SET initial_balance_cents = ? WHERE id = ?', [4300, DEV_USER_ID]);
+    initDatabase();
+    initDatabase();
+    expect(db.select().from(profile).get()).toMatchObject({
+      id: DEV_USER_ID,
+      initialBalanceCents: 4300,
+      passwordHash: null,
+      pinHash: null,
+    });
+    expect(dashboardRepository.getDashboardSummary(DEV_USER_ID).balanceCents).toBe(4300);
   });
 
   it('crea el perfil DEV una sola vez (re-ejecutable)', () => {
@@ -182,5 +199,48 @@ describe('CategoryError en la inicialización', () => {
     resetDatabase();
     expect(() => initDatabase()).not.toThrow();
     expect(() => initDatabase()).not.toThrow(CategoryError);
+  });
+});
+
+describe('inicialización de deudas', () => {
+  beforeEach(() => {
+    resetDatabase();
+  });
+
+  it('agrega la tabla a una base anterior en memoria y conserva sus registros', () => {
+    const profiles = sqliteDb.getAllSync('SELECT * FROM profile ORDER BY id');
+    const existingCategories = allDevCategories();
+    sqliteDb.execSync('DROP TABLE debts');
+
+    initDatabase();
+    sqliteDb.runSync(
+      'INSERT INTO debts VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ['debt-1', DEV_USER_ID, 'Préstamo de prueba', 101, 0, 0, '2026-01-01T00:00:00.000Z'],
+    );
+    initDatabase();
+
+    expect(countRows('debts')).toBe(1);
+    expect(sqliteDb.getAllSync('SELECT * FROM profile ORDER BY id')).toEqual(profiles);
+    expect(allDevCategories()).toEqual(existingCategories);
+    expect(sqliteDb.getFirstSync(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_debts_user'",
+    )).toEqual({ name: 'idx_debts_user' });
+  });
+
+  it.each([
+    [' ', 100, 0, 0],
+    ['Prueba', 0, 0, 0],
+    ['Prueba', 100.5, 0, 0],
+    ['Prueba', 9007199254740992, 0, 0],
+    ['Prueba', 100, -1, 0],
+    ['Prueba', 100, 0.5, 0],
+    ['Prueba', 100, 0, -1],
+    ['Prueba', 100, 0, 101],
+  ])('rechaza valores inválidos a nivel SQL (%s, %s, %s, %s)', (name, balance, rate, minimum) => {
+    expect(() => sqliteDb.runSync(
+      'INSERT INTO debts VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ['invalid-debt', DEV_USER_ID, name, balance, rate, minimum, '2026-01-01T00:00:00.000Z'],
+    )).toThrow(/CHECK constraint failed/);
+    expect(countRows('debts')).toBe(0);
   });
 });

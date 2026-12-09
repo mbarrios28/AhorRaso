@@ -1,22 +1,35 @@
-import * as LocalAuthentication from 'expo-local-authentication';
-import * as SecureStore from 'expo-secure-store';
+import type * as LocalAuthenticationModule from 'expo-local-authentication';
 import type { PinValidationResult } from './pin.service';
 import { pinService } from './pin.service';
+import { biometricBinding } from './biometric-binding';
+import {
+  type LocalAuthenticationApi,
+  loadOptionalLocalAuthentication,
+  loadOptionalSecureStore,
+} from './native-modules';
 
 const BIOMETRIC_PREFERENCE_KEY = 'ahorraso.local-biometric.enabled.v1';
-
-type LocalAuthenticationApi = Pick<
-  typeof LocalAuthentication,
-  | 'hasHardwareAsync'
-  | 'isEnrolledAsync'
-  | 'supportedAuthenticationTypesAsync'
-  | 'authenticateAsync'
->;
 
 interface SecureStorage {
   getItemAsync(key: string): Promise<string | null>;
   setItemAsync(key: string, value: string): Promise<void>;
 }
+
+const memoryPreferenceStore = new Map<string, string>();
+
+const unavailableAuthentication: LocalAuthenticationApi = {
+  hasHardwareAsync: async () => false,
+  isEnrolledAsync: async () => false,
+  supportedAuthenticationTypesAsync: async () => [],
+  authenticateAsync: async () => ({ success: false, error: 'not_available' }),
+};
+
+const fallbackSecureStorage: SecureStorage = {
+  getItemAsync: async (key: string) => memoryPreferenceStore.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => {
+    memoryPreferenceStore.set(key, value);
+  },
+};
 
 interface PinAccess {
   hasPin(): Promise<boolean>;
@@ -27,12 +40,13 @@ interface BiometricServiceOptions {
   authentication?: LocalAuthenticationApi;
   storage?: SecureStorage;
   pinAccess?: PinAccess;
+  binding?: typeof biometricBinding;
 }
 
 export interface BiometricAvailability {
   hardwareAvailable: boolean;
   enrolled: boolean;
-  authenticationTypes: LocalAuthentication.AuthenticationType[];
+  authenticationTypes: LocalAuthenticationModule.AuthenticationType[];
   error: boolean;
 }
 
@@ -40,6 +54,7 @@ export type BiometricAuthenticationResult =
   | { status: 'success' }
   | { status: 'failed' }
   | { status: 'cancelled' }
+  | { status: 'lockout' }
   | { status: 'error' }
   | { status: 'busy' };
 
@@ -50,6 +65,7 @@ export type BiometricEnableResult =
   | { status: 'not-enrolled' }
   | { status: 'failed' }
   | { status: 'cancelled' }
+  | { status: 'lockout' }
   | { status: 'busy' }
   | { status: 'error' };
 
@@ -60,7 +76,7 @@ export type BiometricDisableResult =
   | { status: 'not-configured' }
   | { status: 'error' };
 
-function isCancellationError(error: LocalAuthentication.LocalAuthenticationError): boolean {
+function isCancellationError(error: LocalAuthenticationModule.LocalAuthenticationError): boolean {
   return (
     error === 'user_cancel' ||
     error === 'app_cancel' ||
@@ -73,12 +89,15 @@ export class BiometricService {
   private readonly authentication: LocalAuthenticationApi;
   private readonly storage: SecureStorage;
   private readonly pinAccess: PinAccess;
+  private readonly binding?: typeof biometricBinding;
   private authenticationInFlight = false;
 
   constructor(options: BiometricServiceOptions = {}) {
-    this.authentication = options.authentication ?? LocalAuthentication;
-    this.storage = options.storage ?? SecureStore;
+    this.authentication =
+      options.authentication ?? loadOptionalLocalAuthentication() ?? unavailableAuthentication;
+    this.storage = options.storage ?? loadOptionalSecureStore() ?? fallbackSecureStorage;
     this.pinAccess = options.pinAccess ?? pinService;
+    this.binding = options.binding;
   }
 
   async getAvailability(): Promise<BiometricAvailability> {
@@ -104,6 +123,25 @@ export class BiometricService {
     }
   }
 
+  async isUsable(): Promise<boolean> {
+    const availability = await this.getAvailability();
+    try {
+      const secureStore = loadOptionalSecureStore();
+      const storeSupportsBiometrics =
+        typeof secureStore?.canUseBiometricAuthentication === 'function'
+          ? secureStore.canUseBiometricAuthentication()
+          : false;
+      return (
+        availability.hardwareAvailable &&
+        availability.enrolled &&
+        availability.authenticationTypes.length > 0 &&
+        storeSupportsBiometrics
+      );
+    } catch {
+      return false;
+    }
+  }
+
   async isEnabled(): Promise<boolean> {
     const preference = await this.storage.getItemAsync(BIOMETRIC_PREFERENCE_KEY);
     if (preference === null || preference === 'disabled') return false;
@@ -123,6 +161,7 @@ export class BiometricService {
         biometricsSecurityLevel: 'strong',
       });
       if (result.success) return { status: 'success' };
+      if (result.error === 'lockout') return { status: 'lockout' };
       return isCancellationError(result.error)
         ? { status: 'cancelled' }
         : result.error === 'authentication_failed'
@@ -130,6 +169,22 @@ export class BiometricService {
           : { status: 'error' };
     } catch {
       return { status: 'error' };
+    } finally {
+      this.authenticationInFlight = false;
+    }
+  }
+
+  async unlock(): Promise<boolean> {
+    if (!this.binding || this.authenticationInFlight) return false;
+    this.authenticationInFlight = true;
+    try {
+      if (!(await this.isEnabled())) return false;
+      const availability = await this.getAvailability();
+      return availability.hardwareAvailable && availability.enrolled &&
+        availability.authenticationTypes.length > 0 && await this.binding.verify();
+    } catch {
+      // An invalidated key, cancellation or lockout leaves the session locked.
+      return false;
     } finally {
       this.authenticationInFlight = false;
     }
@@ -153,6 +208,7 @@ export class BiometricService {
     if (authentication.status !== 'success') return authentication;
 
     try {
+      await this.binding?.enable();
       await this.storage.setItemAsync(BIOMETRIC_PREFERENCE_KEY, 'enabled');
       return { status: 'enabled' };
     } catch {
@@ -197,4 +253,4 @@ export class BiometricService {
   }
 }
 
-export const biometricService = new BiometricService();
+export const biometricService = new BiometricService({ binding: biometricBinding });

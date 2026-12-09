@@ -36,3 +36,8 @@ supabase/.temp
 *.db-wal
 *.db-shm
 scriptGenerador.py
+project_dump.md
+
+# Informes académicos y prototipos locales
+informes/
+mocks/

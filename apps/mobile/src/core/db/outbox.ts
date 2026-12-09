@@ -1,7 +1,15 @@
 import * as Crypto from 'expo-crypto';
 import { sqliteDb } from './client';
 
-export type OutboxEntity = 'transactions' | 'categories' | 'merchants' | 'profile';
+export type OutboxEntity =
+  | 'transactions'
+  | 'categories'
+  | 'merchants'
+  | 'profile'
+  | 'budgets'
+  | 'notification_prefs'
+  | 'budget_alerts_history'
+  | 'savings_goals';
 export type OutboxOp = 'upsert' | 'delete';
 
 export interface EnqueueOutboxParams {
