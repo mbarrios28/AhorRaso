@@ -208,7 +208,7 @@ export default function BudgetsTab() {
         {/* Info Box */}
         <View style={styles.infoBox}>
           <View style={styles.infoBadge}>
-            <Text style={styles.infoBadgeText}>RF-006 & RNF-009 · PRESUPUESTOS Y CONFIABILIDAD</Text>
+            <Text style={styles.infoBadgeText}>Presupuestos en SQLite</Text>
           </View>
           <Text style={styles.infoText}>
             Presupuestos almacenados en SQLite local con control estricto de unicidad por categoría y periodo,

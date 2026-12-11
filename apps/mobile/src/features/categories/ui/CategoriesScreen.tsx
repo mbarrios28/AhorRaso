@@ -226,7 +226,7 @@ export const CategoriesScreen: React.FC = () => {
           {/* Info Box */}
           <View style={styles.infoBox}>
             <View style={styles.infoBadge}>
-              <Text style={styles.infoBadgeText}>RF-005 · GESTIÓN DE CATEGORÍAS</Text>
+              <Text style={styles.infoBadgeText}>Gestión de categorías</Text>
             </View>
             <Text style={styles.infoText}>
               Las categorías por defecto son protegidas. Solo puedes editar o eliminar categorías

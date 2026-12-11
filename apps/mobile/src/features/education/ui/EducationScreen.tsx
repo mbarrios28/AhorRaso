@@ -89,7 +89,7 @@ export function EducationScreen() {
 
         <View style={styles.headerCenter}>
           <Text style={styles.headerTitle}>Educación financiera</Text>
-          <Text style={styles.headerSubtitle}>HU-11 / RF-016 · Tips universitarios</Text>
+          <Text style={styles.headerSubtitle}>Tips universitarios</Text>
         </View>
 
         <View style={styles.progressBadge}>

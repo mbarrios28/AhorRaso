@@ -103,7 +103,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
           <View style={styles.header}>
             <View>
               <Text style={styles.title}>Alertas y Umbrales</Text>
-              <Text style={styles.subtitle}>Configura avisos de presupuesto (RF-010)</Text>
+              <Text style={styles.subtitle}>Configura avisos de presupuesto</Text>
             </View>
             <Pressable
               accessibilityRole="button"

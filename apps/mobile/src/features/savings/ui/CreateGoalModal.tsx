@@ -260,7 +260,7 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
             <View style={styles.simulationContainer}>
               <View style={styles.simulationHeader}>
                 <Icon name="Sparkles" size={16} color={colors.secondary} />
-                <Text style={styles.simulationTitle}>Simulación de Proyección (RF-014)</Text>
+                <Text style={styles.simulationTitle}>Simulación de Proyección</Text>
               </View>
 
               {simulation ? (

@@ -97,7 +97,7 @@ export function MerchantReportScreen() {
 
         <View style={styles.headerCenter}>
           <Text style={styles.headerTitle}>Reporte por comercio</Text>
-          <Text style={styles.headerSubtitle}>HU-11 / RF-017 · Desglose mensual</Text>
+          <Text style={styles.headerSubtitle}>Desglose mensual</Text>
         </View>
 
         <View style={styles.badgePill}>

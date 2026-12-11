@@ -286,7 +286,7 @@ export function DashboardScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>MÓDULOS DE VALOR AGREGADO</Text>
-            <Text style={styles.sectionHint}>HU-11</Text>
+            <Text style={styles.sectionHint}>Módulos adicionales</Text>
           </View>
 
           {/* Reporte mensual por establecimiento (RF-017) */}
@@ -307,7 +307,7 @@ export function DashboardScreen() {
                 <View style={styles.insightsHeaderRow}>
                   <Text style={styles.insightsTitle}>Reporte por establecimiento</Text>
                   <View style={styles.rfTagPill}>
-                    <Text style={styles.rfTagText}>RF-017</Text>
+                    <Text style={styles.rfTagText}>Reporte</Text>
                   </View>
                 </View>
                 <Text style={styles.insightsSubtitle} numberOfLines={1}>
@@ -350,7 +350,7 @@ export function DashboardScreen() {
                 <View style={[styles.valueHalfIconBox, styles.valueHalfIconInfo]}>
                   <Icon name="GraduationCap" size={16} color={colors.info} />
                 </View>
-                <Text style={styles.valueHalfTag}>RF-016</Text>
+                <Text style={styles.valueHalfTag}>Educación</Text>
               </View>
               <Text style={styles.valueHalfTitle}>Educación financiera</Text>
               <Text style={styles.valueHalfSubtitle}>
@@ -373,7 +373,7 @@ export function DashboardScreen() {
                 <View style={styles.valueHalfIconBox}>
                   <Icon name="CreditCard" size={16} color={colors.primary} />
                 </View>
-                <Text style={styles.valueHalfTagSecondary}>RF-015</Text>
+                <Text style={styles.valueHalfTagSecondary}>Deudas</Text>
               </View>
               <Text style={styles.valueHalfTitle}>Priorizar deudas</Text>
               <Text style={styles.valueHalfSubtitle}>Avalancha o bola de nieve</Text>

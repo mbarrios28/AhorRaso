@@ -237,7 +237,7 @@ export const AnalyticsScreen: React.FC = () => {
                 <Text style={styles.sectionTitle}>
                   RECOMENDACIONES INTELIGENTES
                 </Text>
-                <Text style={styles.sectionBadge}>RF-013 · ON-DEVICE</Text>
+                <Text style={styles.sectionBadge}>ON-DEVICE</Text>
               </View>
 
               {report.recommendations.map((rec: SavingsRecommendation) => {
