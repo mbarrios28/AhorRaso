@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
   KeyboardAvoidingView,
   ActivityIndicator,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, radius, typography, fontFamilies } from '@/core/theme';
 import { Icon } from '@/core/ui';
 import { SpeechAlternative } from '../domain/types';
@@ -33,6 +34,7 @@ export const VoiceRecordingModal: React.FC<VoiceRecordingModalProps> = ({
   onClose,
   onProcessTranscript,
 }) => {
+  const insets = useSafeAreaInsets();
   const [isOrganizing, setIsOrganizing] = useState(false);
   const mountedRef = useRef(true);
 
@@ -176,7 +178,7 @@ export const VoiceRecordingModal: React.FC<VoiceRecordingModalProps> = ({
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.overlay}
+        style={[styles.overlay, { paddingBottom: Math.max(insets.bottom, spacing.base) + 12 }]}
       >
         <View style={styles.modalCard}>
           {/* Header */}

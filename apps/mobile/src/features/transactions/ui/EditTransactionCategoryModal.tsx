@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, radius, typography } from '@/core/theme';
 import { Icon } from '@/core/ui';
 import { DEV_USER_ID } from '@/core/dev/constants';
@@ -68,6 +69,7 @@ const EditTransactionCategoryForm: React.FC<EditTransactionCategoryFormProps> = 
   onSaved,
   userId = DEV_USER_ID,
 }) => {
+  const insets = useSafeAreaInsets();
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -105,7 +107,7 @@ const EditTransactionCategoryForm: React.FC<EditTransactionCategoryFormProps> = 
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={styles.overlay}
     >
-      <View style={styles.sheet}>
+      <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
           {/* Header */}
           <View style={styles.header}>
             <Text style={styles.title}>Cambiar categoría</Text>

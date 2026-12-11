@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, radius, typography } from '@/core/theme';
 import { Icon } from '@/core/ui';
 import { DEV_USER_ID } from '@/core/dev/constants';
@@ -77,6 +78,7 @@ const CreateCategoryForm: React.FC<CreateCategoryFormProps> = ({
   editingCategory = null,
 }) => {
   const isEditMode = !!editingCategory;
+  const insets = useSafeAreaInsets();
 
   const [name, setName] = useState(editingCategory?.name ?? '');
   const [icon, setIcon] = useState(editingCategory?.icon ?? 'Utensils');
@@ -142,7 +144,7 @@ const CreateCategoryForm: React.FC<CreateCategoryFormProps> = ({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={styles.overlay}
     >
-      <View style={styles.sheet}>
+      <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
           {/* Header */}
           <View style={styles.header}>
             <Text style={styles.title}>

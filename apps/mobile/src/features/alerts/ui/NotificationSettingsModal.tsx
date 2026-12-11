@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   ScrollView,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, radius, typography } from '@/core/theme';
 import { Icon } from '@/core/ui';
 import { DEV_USER_ID } from '@/core/dev/constants';
@@ -34,6 +35,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
   userId = DEV_USER_ID,
   onSaved,
 }) => {
+  const insets = useSafeAreaInsets();
   const [enabled, setEnabled] = useState(true);
   const [selectedThresholds, setSelectedThresholds] = useState<number[]>([50, 80, 100]);
   const [channelInApp, setChannelInApp] = useState(true);
@@ -98,7 +100,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
     >
       <View style={styles.overlay}>
         <Pressable style={styles.backdrop} onPress={onClose} />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.base) + 12 }]}>
           {/* Header */}
           <View style={styles.header}>
             <View>

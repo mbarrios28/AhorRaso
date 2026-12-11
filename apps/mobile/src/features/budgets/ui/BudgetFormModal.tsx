@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { colors, spacing, radius, typography } from '@/core/theme';
 import { Icon } from '@/core/ui';
@@ -107,6 +108,7 @@ const BudgetForm: React.FC<BudgetFormProps> = ({
   initialBudget,
 }) => {
   const isEdit = mode === 'edit' && !!initialBudget;
+  const insets = useSafeAreaInsets();
 
   const [categoriesList, setCategoriesList] = useState<Category[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(
@@ -223,7 +225,7 @@ const BudgetForm: React.FC<BudgetFormProps> = ({
       style={styles.overlay}
     >
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.sheet}>
+      <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.base) + 12 }]}>
         {/* Cabecera */}
         <View style={styles.header}>
           <Text style={styles.title}>

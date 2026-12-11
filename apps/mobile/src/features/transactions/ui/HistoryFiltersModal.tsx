@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, radius, typography, fontFamilies } from '@/core/theme';
 import { Icon } from '@/core/ui';
 import { Category, Merchant } from '@/core/db';
@@ -72,6 +73,7 @@ const HistoryFiltersForm: React.FC<HistoryFiltersFormProps> = ({
   onReset,
   onClose,
 }) => {
+  const insets = useSafeAreaInsets();
   const [from, setFrom] = useState(filters.from ?? '');
   const [to, setTo] = useState(filters.to ?? '');
   const [categoryId, setCategoryId] = useState<string | null>(filters.categoryId ?? null);
@@ -165,7 +167,7 @@ const HistoryFiltersForm: React.FC<HistoryFiltersFormProps> = ({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={styles.overlay}
     >
-      <View style={styles.sheet}>
+      <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.title}>Filtros del historial</Text>
