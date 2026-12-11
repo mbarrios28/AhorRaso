@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+﻿import React, { useCallback, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { DEV_USER_ID } from '@/core/dev/constants';
 import { colors, fontFamilies, radius, spacing, typography } from '@/core/theme';
@@ -28,6 +28,7 @@ export function EducationScreen() {
   const [summary, setSummary] = useState<EducationCatalogSummary | null>(null);
   const [topic, setTopic] = useState<EducationTopic>('all');
   const [selectedTip, setSelectedTip] = useState<EducationTipWithStatus | null>(null);
+  const insets = useSafeAreaInsets();
 
   const loadSummary = useCallback(() => {
     try {
@@ -100,7 +101,7 @@ export function EducationScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[styles.container, { paddingBottom: Math.max(insets.bottom, spacing.xxxl) + 16 }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Tip recomendado del día */}
@@ -195,7 +196,7 @@ export function EducationScreen() {
         onRequestClose={() => setSelectedTip(null)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
+          <View style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) + 12 }]}>
             {selectedTip && (
               <>
                 <View style={styles.modalHeader}>
