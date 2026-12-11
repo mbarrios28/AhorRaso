@@ -54,3 +54,12 @@ build/
 # Sistema operativo
 .DS_Store
 Thumbs.db
+
+# Archivos locales y notas temporales
+.vscode/
+ARCHITECTURE_SIMPLIFIED.md
+VOICE_AND_PIN_CODE.md
+comandos.txt
+evidencia_repo.txt
+integracion1.md
+pantallaInicio.md

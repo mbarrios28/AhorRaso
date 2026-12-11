@@ -10,5 +10,5 @@ export const DEV_USER_PROFILE = {
   locale: 'es-PE',
   timezone: 'America/Lima',
   initialBalanceCents: 0,
-  onboardingDone: 1,
+  onboardingDone: 0,
 } as const;

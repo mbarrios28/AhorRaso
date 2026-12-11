@@ -1,13 +1,16 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+﻿import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { View, ActivityIndicator, Button, StyleSheet, Text } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useAppFonts, colors } from '@/core/theme';
-import { initDatabase } from '@/core/db';
+import { initDatabase, sqliteDb } from '@/core/db';
+import { DEV_USER_ID } from '@/core/dev/constants';
 import { canRenderFinancialRoutes } from '@/features/security/data/session';
 import { useQuickVoiceShortcut } from '@/features/transactions/ui/useQuickVoiceShortcut';
 import { AccessScreen } from '@/features/security/ui/AccessScreen';
 import { SecurityProvider, useAuthSession } from '@/features/security/ui/AuthSession';
+import { WelcomeScreen } from '@/features/onboarding/ui/WelcomeScreen';
+import { RegisterScreen } from '@/features/onboarding/ui/RegisterScreen';
 
 const QuickVoiceEntry = lazy(async () => {
   const { QuickVoiceEntry } = await import('@/features/transactions/ui/QuickVoiceEntry');
@@ -20,12 +23,16 @@ export default function RootLayout() {
   const { fontsLoaded, fontError } = useAppFonts();
   const [database, setDatabase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [forceReady, setForceReady] = useState(false);
-
-  console.log('ROOT', { foreground: auth.foreground, state: auth.state });
+  const [onboardingStep, setOnboardingStep] = useState<'checking' | 'welcome' | 'register' | 'done'>('checking');
 
   function initializeDatabase() {
     try {
       initDatabase();
+      const row = sqliteDb.getFirstSync<{ onboarding_done: number }>(
+        'SELECT onboarding_done FROM profile WHERE id = ?',
+        [DEV_USER_ID]
+      );
+      setOnboardingStep(row?.onboarding_done === 1 ? 'done' : 'welcome');
       setDatabase('ready');
     } catch {
       setDatabase('error');
@@ -33,14 +40,10 @@ export default function RootLayout() {
   }
 
   useEffect(() => {
-    // Timeout de seguridad: Si las fuentes tardan, continuar con fuentes del sistema tras 1.2s
     const timer = setTimeout(() => {
       setForceReady(true);
     }, 1200);
 
-    // initDatabase() es síncrono; se difiere el setState al microtask para
-    // no renderizar en cascada desde el cuerpo del efecto (regla
-    // react-hooks/set-state-in-effect) manteniendo la misma conducta.
     queueMicrotask(initializeDatabase);
 
     return () => clearTimeout(timer);
@@ -55,7 +58,7 @@ export default function RootLayout() {
     );
   }
 
-  if ((!forceReady && !fontsLoaded && !fontError) || database === 'loading') {
+  if ((!forceReady && !fontsLoaded && !fontError) || database === 'loading' || onboardingStep === 'checking') {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={colors.primary} />
@@ -70,6 +73,28 @@ export default function RootLayout() {
         <StatusBar style="light" />
         <QuickVoiceEntry foreground={auth.foreground} onClose={shortcut.close} />
       </Suspense>
+    );
+  }
+
+  if (onboardingStep === 'welcome') {
+    return (
+      <>
+        <StatusBar style="light" />
+        <WelcomeScreen onStart={() => setOnboardingStep('register')} />
+      </>
+    );
+  }
+
+  if (onboardingStep === 'register') {
+    return (
+      <>
+        <StatusBar style="light" />
+        <RegisterScreen
+          auth={auth}
+          onBack={() => setOnboardingStep('welcome')}
+          onCompleted={() => setOnboardingStep('done')}
+        />
+      </>
     );
   }
 
