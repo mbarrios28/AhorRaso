@@ -11,6 +11,8 @@ import {
   CreateSavingsGoalInput,
   ParsedCreateSavingsGoal,
   createSavingsGoalSchema,
+  UpdateSavingsGoalInput,
+  updateSavingsGoalSchema,
   UpdateSavingsGoalProgressInput,
   updateSavingsGoalProgressSchema,
   SavingsGoalWithSimulation,
@@ -198,6 +200,80 @@ export const savingsRepository = {
         .set({
           currentAmountCents: updatedCurrentAmount,
           status: newStatus,
+          updatedAt: now,
+        })
+        .where(and(eq(savingsGoals.id, goalId), eq(savingsGoals.userId, userId)))
+        .run();
+
+      enqueueOutbox({
+        entity: 'savings_goals',
+        entityId: goalId,
+        op: 'upsert',
+        payload: savingsGoalToOutboxPayload(updatedGoal),
+      });
+    });
+
+    return enrichWithSimulation(updatedGoal);
+  },
+
+  /**
+   * Actualiza los datos configurables de una meta (nombre, objetivo, cuota,
+   * frecuencia y fecha estimada/objetivo), recalculando estado y simulación.
+   */
+  update(
+    userId: string,
+    goalId: string,
+    input: UpdateSavingsGoalInput
+  ): SavingsGoalWithSimulation {
+    let validated: UpdateSavingsGoalInput;
+    try {
+      validated = updateSavingsGoalSchema.parse(input);
+    } catch (error) {
+      throw toSavingsValidationError(error);
+    }
+
+    const existing = this.getById(userId, goalId);
+    if (!existing) {
+      throw new SavingsGoalError('NOT_FOUND', SAVINGS_GOAL_ERROR_MESSAGES.NOT_FOUND);
+    }
+
+    const simulation = calculateSavingsSimulation({
+      targetAmountCents: validated.targetAmountCents,
+      currentAmountCents: existing.currentAmountCents,
+      periodicSavingsCents: validated.periodicSavingsCents,
+      frequency: validated.frequency,
+      startDate: existing.createdAt,
+    });
+
+    const targetDate = validated.targetDate || simulation.estimatedDate;
+    const newStatus =
+      existing.currentAmountCents >= validated.targetAmountCents ? 'completed' : 'active';
+    const now = new Date().toISOString();
+
+    const updatedGoal: SavingsGoal = {
+      id: existing.id,
+      userId: existing.userId,
+      name: validated.name,
+      targetAmountCents: validated.targetAmountCents,
+      currentAmountCents: existing.currentAmountCents,
+      periodicSavingsCents: validated.periodicSavingsCents,
+      frequency: validated.frequency,
+      targetDate,
+      status: newStatus,
+      createdAt: existing.createdAt,
+      updatedAt: now,
+      deletedAt: null,
+    };
+
+    db.transaction((tx) => {
+      tx.update(savingsGoals)
+        .set({
+          name: updatedGoal.name,
+          targetAmountCents: updatedGoal.targetAmountCents,
+          periodicSavingsCents: updatedGoal.periodicSavingsCents,
+          frequency: updatedGoal.frequency,
+          targetDate: updatedGoal.targetDate,
+          status: updatedGoal.status,
           updatedAt: now,
         })
         .where(and(eq(savingsGoals.id, goalId), eq(savingsGoals.userId, userId)))

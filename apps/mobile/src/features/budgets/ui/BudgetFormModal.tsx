@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+﻿import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -81,6 +81,7 @@ export const BudgetFormModal: React.FC<BudgetFormModalProps> = ({
     >
       {visible ? (
         <BudgetForm
+          key={`${userId}-${mode}-${initialBudget?.id ?? 'new'}`}
           onClose={onClose}
           onSaved={onSaved}
           userId={userId}
@@ -110,10 +111,24 @@ const BudgetForm: React.FC<BudgetFormProps> = ({
   const isEdit = mode === 'edit' && !!initialBudget;
   const insets = useSafeAreaInsets();
 
-  const [categoriesList, setCategoriesList] = useState<Category[]>([]);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>(
-    initialBudget?.categoryId ?? ''
-  );
+  const categoriesList = React.useMemo<Category[]>(() => {
+    try {
+      return categoriesRepository.getByUser(userId, 'expense');
+    } catch (e) {
+      console.error('Error al cargar categorías para presupuesto:', e);
+      return [];
+    }
+  }, [userId]);
+
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>(() => {
+    if (initialBudget?.categoryId) return initialBudget.categoryId;
+    if (!isEdit && categoriesList.length > 0) {
+      const firstVariable =
+        categoriesList.find((c) => !isFixedExpenseCategory(c)) ?? categoriesList[0];
+      return firstVariable.id;
+    }
+    return '';
+  });
   const [amountStr, setAmountStr] = useState<string>(
     initialBudget ? (initialBudget.amountCents / 100).toFixed(2) : ''
   );
@@ -123,20 +138,6 @@ const BudgetForm: React.FC<BudgetFormProps> = ({
   const [showFixedCategories, setShowFixedCategories] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  // Cargar categorías de gasto
-  useEffect(() => {
-    try {
-      const cats = categoriesRepository.getByUser(userId, 'expense');
-      setCategoriesList(cats);
-      if (!isEdit && cats.length > 0 && !selectedCategoryId) {
-        const firstVariable = cats.find((c) => !isFixedExpenseCategory(c)) ?? cats[0];
-        setSelectedCategoryId(firstVariable.id);
-      }
-    } catch (e) {
-      console.error('Error al cargar categorías para presupuesto:', e);
-    }
-  }, [userId, isEdit, selectedCategoryId]);
 
   const { variableCategories, fixedCategories } = React.useMemo(() => {
     const variable: Category[] = [];

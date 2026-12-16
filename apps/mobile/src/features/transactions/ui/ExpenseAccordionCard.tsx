@@ -167,7 +167,13 @@ export const ExpenseAccordionCard: React.FC<ExpenseAccordionCardProps> = ({
                 <TextInput
                   value={card.amountStr}
                   onChangeText={(val) => {
-                    const sanitized = val.replace(/[^0-9.]/g, '');
+                    const normalized = val.replace(/,/g, '.').replace(/[^0-9.]/g, '');
+                    const dotIndex = normalized.indexOf('.');
+                    const sanitized =
+                      dotIndex === -1
+                        ? normalized
+                        : normalized.slice(0, dotIndex + 1) +
+                          normalized.slice(dotIndex + 1).replace(/\./g, '');
                     onUpdate({ amountStr: sanitized });
                   }}
                   placeholder="0.00"

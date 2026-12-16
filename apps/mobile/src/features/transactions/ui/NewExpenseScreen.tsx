@@ -146,7 +146,12 @@ export const NewExpenseScreen: React.FC = () => {
 
   const handleHeroAmountChange = (val: string) => {
     if (!activeCard) return;
-    const sanitized = val.replace(/[^0-9.]/g, '');
+    const normalized = val.replace(/,/g, '.').replace(/[^0-9.]/g, '');
+    const dotIndex = normalized.indexOf('.');
+    const sanitized =
+      dotIndex === -1
+        ? normalized
+        : normalized.slice(0, dotIndex + 1) + normalized.slice(dotIndex + 1).replace(/\./g, '');
     handleUpdateCard(activeCard.id, { amountStr: sanitized });
   };
 

@@ -237,7 +237,7 @@ export const transactionsRepository = {
       const userProfile = tx.select({ initialBalanceCents: profile.initialBalanceCents })
         .from(profile).where(eq(profile.id, userId)).get();
       if (userProfile) {
-        const updatedBalance = Math.max(0, userProfile.initialBalanceCents - validated.amountCents);
+        const updatedBalance = userProfile.initialBalanceCents - validated.amountCents;
         tx.update(profile)
           .set({
             initialBalanceCents: updatedBalance,
@@ -573,5 +573,76 @@ export const transactionsRepository = {
     });
 
     return updated;
+  },
+
+  /**
+   * Elimina (soft delete) un movimiento del usuario, revierte su impacto en el
+   * saldo disponible del perfil y encola la baja en outbox de forma atómica.
+   */
+  delete(userId: string, transactionId: string): boolean {
+    return db.transaction((tx) => {
+      const existing = tx
+        .select()
+        .from(transactions)
+        .where(
+          and(
+            eq(transactions.id, transactionId),
+            eq(transactions.userId, userId),
+            isNull(transactions.deletedAt)
+          )
+        )
+        .get();
+
+      if (!existing) return false;
+
+      const now = new Date().toISOString();
+
+      tx.update(transactions)
+        .set({ deletedAt: now, clientUpdatedAt: now, updatedAt: null })
+        .where(and(eq(transactions.id, transactionId), eq(transactions.userId, userId)))
+        .run();
+
+      const userProfile = tx
+        .select({ initialBalanceCents: profile.initialBalanceCents })
+        .from(profile)
+        .where(eq(profile.id, userId))
+        .get();
+
+      if (userProfile) {
+        const delta =
+          existing.type === 'expense' ? existing.amountCents : -existing.amountCents;
+        tx.update(profile)
+          .set({
+            initialBalanceCents: userProfile.initialBalanceCents + delta,
+            clientUpdatedAt: now,
+          })
+          .where(eq(profile.id, userId))
+          .run();
+      }
+
+      enqueueOutbox({
+        entity: 'transactions',
+        entityId: transactionId,
+        op: 'delete',
+        payload: {
+          id: transactionId,
+          user_id: userId,
+          type: existing.type,
+          amount: centsToPostgresAmount(existing.amountCents),
+          occurred_on: existing.occurredOn,
+          category_id: existing.categoryId,
+          merchant_id: existing.merchantId,
+          payment_method: existing.paymentMethod,
+          source: existing.source,
+          note: existing.note,
+          entry_method: existing.entryMethod,
+          created_at: existing.createdAt,
+          client_updated_at: now,
+          deleted_at: now,
+        },
+      });
+
+      return true;
+    });
   },
 };

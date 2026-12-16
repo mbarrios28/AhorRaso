@@ -203,4 +203,84 @@ describe('savingsRepository (HU-08 / RF-007 / RF-014)', () => {
       ).toThrow(SavingsGoalError);
     });
   });
+
+  describe('update', () => {
+    it('actualiza nombre, objetivo, cuota y frecuencia recalculando simulación y outbox', () => {
+      const created = savingsRepository.create(DEV_USER_ID, {
+        name: 'Laptop vieja',
+        targetAmountCents: 100000,
+        currentAmountCents: 20000,
+        periodicSavingsCents: 10000,
+        frequency: 'monthly',
+      });
+
+      const updated = savingsRepository.update(DEV_USER_ID, created.id, {
+        name: 'Laptop nueva',
+        targetAmountCents: 80000,
+        periodicSavingsCents: 20000,
+        frequency: 'biweekly',
+      });
+
+      expect(updated.id).toBe(created.id);
+      expect(updated.name).toBe('Laptop nueva');
+      expect(updated.targetAmountCents).toBe(80000);
+      expect(updated.currentAmountCents).toBe(20000);
+      expect(updated.periodicSavingsCents).toBe(20000);
+      expect(updated.frequency).toBe('biweekly');
+      expect(updated.status).toBe('active');
+      expect(updated.simulation.periodsNeeded).toBe(3);
+      expect(updated.simulation.progressPercentage).toBe(25);
+
+      const upsertEntries = getOutboxEntries('savings_goals' as any, 'upsert');
+      expect(upsertEntries).toHaveLength(2);
+      expect(JSON.parse(upsertEntries[1].payload).name).toBe('Laptop nueva');
+    });
+
+    it('marca como completed si el nuevo monto objetivo es menor o igual al acumulado', () => {
+      const created = savingsRepository.create(DEV_USER_ID, {
+        name: 'Viaje',
+        targetAmountCents: 60000,
+        currentAmountCents: 40000,
+        periodicSavingsCents: 10000,
+        frequency: 'monthly',
+      });
+
+      const updated = savingsRepository.update(DEV_USER_ID, created.id, {
+        name: 'Viaje corto',
+        targetAmountCents: 35000,
+        periodicSavingsCents: 10000,
+        frequency: 'monthly',
+      });
+
+      expect(updated.status).toBe('completed');
+      expect(updated.simulation.isCompleted).toBe(true);
+    });
+
+    it('rechaza edición de metas ajenas, inexistentes o con datos inválidos', () => {
+      const created = savingsRepository.create(DEV_USER_ID, {
+        name: 'Meta privada',
+        targetAmountCents: 50000,
+        periodicSavingsCents: 10000,
+        frequency: 'monthly',
+      });
+
+      expect(() =>
+        savingsRepository.update(OTHER_USER_ID, created.id, {
+          name: 'Hack',
+          targetAmountCents: 50000,
+          periodicSavingsCents: 10000,
+          frequency: 'monthly',
+        })
+      ).toThrow(SavingsGoalError);
+
+      expect(() =>
+        savingsRepository.update(DEV_USER_ID, created.id, {
+          name: '   ',
+          targetAmountCents: 50000,
+          periodicSavingsCents: 10000,
+          frequency: 'monthly',
+        })
+      ).toThrow(SavingsGoalError);
+    });
+  });
 });

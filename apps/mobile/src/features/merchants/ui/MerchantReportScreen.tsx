@@ -100,9 +100,7 @@ export function MerchantReportScreen() {
           <Text style={styles.headerSubtitle}>Desglose mensual</Text>
         </View>
 
-        <View style={styles.badgePill}>
-          <Text style={styles.badgeText}>SQLite</Text>
-        </View>
+        <View style={styles.headerSpacer} />
       </View>
 
       <ScrollView
@@ -187,8 +185,8 @@ export function MerchantReportScreen() {
           <View style={styles.emptyCard}>
             <Icon name="Store" size={28} color={colors.ink3} />
             <Text style={styles.emptyTitle}>Sin gastos en {selectedPeriod.label}</Text>
-            <Text style={styles.emptySubtitle}>
-              Registra tus compras indicando el establecimiento para ver el ranking mensual de consumo.
+            <Text style={styles.emptySubtitle} numberOfLines={1}>
+              Registra compras con comercio para ver el ranking.
             </Text>
             <Pressable
               onPress={() => router.push('/new-expense')}
@@ -317,18 +315,8 @@ const styles = StyleSheet.create({
     ...typography.bodySmall,
     color: colors.ink3,
   },
-  badgePill: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: radius.sm,
-    backgroundColor: 'rgba(14, 163, 113, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(14, 163, 113, 0.35)',
-  },
-  badgeText: {
-    ...typography.monoSmall,
-    fontSize: 10,
-    color: colors.secondary,
+  headerSpacer: {
+    width: 38,
   },
   container: {
     padding: spacing.gutter,

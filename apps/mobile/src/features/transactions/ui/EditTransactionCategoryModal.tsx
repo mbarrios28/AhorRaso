@@ -8,11 +8,13 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, radius, typography } from '@/core/theme';
 import { Icon } from '@/core/ui';
 import { DEV_USER_ID } from '@/core/dev/constants';
+import { alertsRepository } from '@/features/alerts';
 import { Category, CategorySelector } from '@/features/categories';
 import { transactionsRepository } from '../data/transactions.repository';
 import { Transaction } from '../domain/types';
@@ -24,33 +26,31 @@ interface EditTransactionCategoryModalProps {
   transaction: Transaction | null;
   /** Se invoca con la transacción actualizada tras guardar. */
   onSaved?: (transaction: Transaction) => void;
+  /** Se invoca tras eliminar el movimiento. */
+  onDeleted?: (transactionId: string) => void;
   userId?: string;
 }
 
 /**
- * Modal para cambiar la categoría de un movimiento existente (RF-004).
- *
- * Reutiliza `CategorySelector` (filtra por el tipo del movimiento) y delega la
- * validación de integridad al repositorio de transacciones, que verifica que
- * la categoría exista, pertenezca al usuario y sea compatible con el tipo.
+ * Modal para cambiar la categoría o eliminar un movimiento existente.
  */
 export const EditTransactionCategoryModal: React.FC<EditTransactionCategoryModalProps> = ({
   visible,
   onClose,
   transaction,
   onSaved,
+  onDeleted,
   userId = DEV_USER_ID,
 }) => {
-  // El formulario solo se monta con el modal visible y una transacción
-  // definida: cada apertura lo remonta con estado inicial fresco (sin
-  // categoría preseleccionada) y no requiere efectos de reset.
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       {visible && transaction ? (
         <EditTransactionCategoryForm
+          key={transaction.id}
           transaction={transaction}
           onClose={onClose}
           onSaved={onSaved}
+          onDeleted={onDeleted}
           userId={userId}
         />
       ) : null}
@@ -67,6 +67,7 @@ const EditTransactionCategoryForm: React.FC<EditTransactionCategoryFormProps> = 
   transaction,
   onClose,
   onSaved,
+  onDeleted,
   userId = DEV_USER_ID,
 }) => {
   const insets = useSafeAreaInsets();
@@ -75,8 +76,8 @@ const EditTransactionCategoryForm: React.FC<EditTransactionCategoryFormProps> = 
   const [saving, setSaving] = useState(false);
 
   const handleSave = () => {
-    if (!selectedCategory) {
-      setErrorMsg('Debes seleccionar una categoría');
+    if (!selectedCategory || selectedCategory.id === transaction.categoryId) {
+      onClose();
       return;
     }
 
@@ -91,11 +92,54 @@ const EditTransactionCategoryForm: React.FC<EditTransactionCategoryFormProps> = 
       onSaved?.(updated);
       onClose();
     } catch (e) {
-      // Los mensajes del dominio ya son comprensibles (CategoryError) o
-      // provienen del repositorio con texto legible.
       setErrorMsg(e instanceof Error && e.message ? e.message : 'Error al actualizar la categoría');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDelete = () => {
+    const executeDelete = () => {
+      setSaving(true);
+      try {
+        const deleted = transactionsRepository.delete(userId, transaction.id);
+        if (!deleted) {
+          setErrorMsg('El movimiento ya no está disponible.');
+          return;
+        }
+        try {
+          alertsRepository.evaluateBudgetAlerts(userId);
+        } catch (err) {
+          console.error('Error al reevaluar alertas tras eliminar movimiento:', err);
+        }
+        onDeleted?.(transaction.id);
+        onClose();
+      } catch (e) {
+        setErrorMsg(
+          e instanceof Error && e.message ? e.message : 'No se pudo eliminar el movimiento.'
+        );
+      } finally {
+        setSaving(false);
+      }
+    };
+
+    const amountText = (transaction.amountCents / 100).toFixed(2);
+    const label = transaction.type === 'income' ? 'ingreso' : 'gasto';
+
+    if (Platform.OS === 'web') {
+      const confirmed =
+        typeof window !== 'undefined' &&
+        window.confirm(`¿Eliminar este ${label} de S/ ${amountText}? Se ajustará tu saldo.`);
+      if (confirmed) executeDelete();
+    } else {
+      Alert.alert(
+        'Eliminar movimiento',
+        `¿Seguro que deseas eliminar este ${label} de S/ ${amountText}? Se ajustará tu saldo.`,
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          { text: 'Eliminar', style: 'destructive', onPress: executeDelete },
+        ]
+      );
     }
   };
 
@@ -171,6 +215,21 @@ const EditTransactionCategoryForm: React.FC<EditTransactionCategoryFormProps> = 
               ]}
             >
               <Text style={styles.saveBtnText}>{saving ? 'Guardando...' : 'Guardar cambios'}</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={handleDelete}
+              disabled={saving}
+              accessibilityRole="button"
+              accessibilityLabel="Eliminar movimiento"
+              style={({ pressed }) => [
+                styles.deleteBtn,
+                saving && { opacity: 0.6 },
+                pressed && { opacity: 0.85 },
+              ]}
+            >
+              <Icon name="Trash2" size={16} color={colors.danger} />
+              <Text style={styles.deleteBtnText}>Eliminar movimiento</Text>
             </Pressable>
           </View>
         </View>
@@ -270,6 +329,7 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: spacing.base,
     paddingTop: spacing.sm,
+    gap: spacing.sm,
   },
   saveBtn: {
     height: 50,
@@ -282,5 +342,21 @@ const styles = StyleSheet.create({
     ...typography.labelLarge,
     color: '#0D0D0F',
     fontWeight: '700',
+  },
+  deleteBtn: {
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(239, 68, 68, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.28)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+  },
+  deleteBtnText: {
+    ...typography.labelMedium,
+    color: colors.danger,
+    fontWeight: '600',
   },
 });

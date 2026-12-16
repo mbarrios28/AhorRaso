@@ -12,45 +12,51 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ZodError } from 'zod';
+import type { Debt } from '@/core/db/schema';
 import { colors, radius, spacing, typography } from '@/core/theme';
-import type { CreateDebtInput } from '../domain/types';
+import { formatDebtDecimal, type CreateDebtInput } from '../domain/types';
 
 const fields: {
   key: keyof CreateDebtInput;
   label: string;
   placeholder: string;
-  hint?: string;
 }[] = [
   { key: 'name', label: 'Nombre de la deuda', placeholder: 'Ej. Préstamo personal' },
   { key: 'outstandingBalanceCents', label: 'Saldo pendiente (S/)', placeholder: '0,00' },
   {
     key: 'annualInterestRateBps',
     label: 'Tasa de interés anual (%)',
-    placeholder: 'Opcional (0 % por defecto)',
-    hint: 'Si no la conoces o es 0 %, puedes dejarlo vacío.',
+    placeholder: '0 % (opcional)',
   },
   {
     key: 'minimumPaymentCents',
     label: 'Cuota mínima mensual (S/)',
-    placeholder: 'Opcional (0,00 por defecto)',
-    hint: 'Monto que pagas cada mes. Si no tiene cuota fija, déjalo vacío.',
+    placeholder: '0,00 (opcional)',
   },
 ];
 
 type FieldErrors = Partial<Record<keyof CreateDebtInput, string>>;
 
 interface DebtFormModalProps {
+  initialDebt?: Debt | null;
   onSave: (input: CreateDebtInput) => void;
   onClose: () => void;
 }
 
-export function DebtFormModal({ onSave, onClose }: DebtFormModalProps) {
-  const [values, setValues] = useState<CreateDebtInput>({
-    name: '',
-    outstandingBalanceCents: '',
-    annualInterestRateBps: '',
-    minimumPaymentCents: '',
-  });
+export function DebtFormModal({ initialDebt = null, onSave, onClose }: DebtFormModalProps) {
+  const isEdit = initialDebt !== null;
+  const [values, setValues] = useState<CreateDebtInput>(() => ({
+    name: initialDebt?.name ?? '',
+    outstandingBalanceCents: initialDebt
+      ? formatDebtDecimal(initialDebt.outstandingBalanceCents)
+      : '',
+    annualInterestRateBps: initialDebt
+      ? formatDebtDecimal(initialDebt.annualInterestRateBps)
+      : '',
+    minimumPaymentCents: initialDebt
+      ? formatDebtDecimal(initialDebt.minimumPaymentCents)
+      : '',
+  }));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [saveError, setSaveError] = useState(false);
   const submitted = useRef(false);
@@ -92,11 +98,12 @@ export function DebtFormModal({ onSave, onClose }: DebtFormModalProps) {
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView style={styles.safeArea} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
-            <Text accessibilityRole="header" style={typography.titleLarge}>Registrar deuda</Text>
-            {fields.map(({ key, label, placeholder, hint }) => (
+            <Text accessibilityRole="header" style={typography.titleLarge}>
+              {isEdit ? 'Editar deuda' : 'Registrar deuda'}
+            </Text>
+            {fields.map(({ key, label, placeholder }) => (
               <View key={key} style={styles.field}>
                 <Text style={typography.labelLarge}>{label}</Text>
-                {hint && <Text style={styles.hint}>{hint}</Text>}
                 <TextInput
                   accessibilityLabel={label}
                   style={[styles.input, errors[key] && styles.invalid]}
@@ -114,10 +121,14 @@ export function DebtFormModal({ onSave, onClose }: DebtFormModalProps) {
               </View>
             ))}
             {saveError && (
-              <Text accessibilityRole="alert" style={styles.error}>No se pudo guardar la deuda. Inténtalo de nuevo.</Text>
+              <Text accessibilityRole="alert" style={styles.error}>
+                No se pudo guardar la deuda. Inténtalo de nuevo.
+              </Text>
             )}
             <Pressable accessibilityRole="button" onPress={submit} style={styles.save}>
-              <Text style={styles.saveText}>Guardar deuda</Text>
+              <Text style={styles.saveText}>
+                {isEdit ? 'Guardar cambios' : 'Guardar deuda'}
+              </Text>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={onClose} style={styles.cancel}>
               <Text style={typography.labelLarge}>Cancelar</Text>
@@ -133,7 +144,6 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   form: { gap: spacing.base, padding: spacing.gutter },
   field: { gap: spacing.xs },
-  hint: { ...typography.labelMedium, color: colors.ink2 },
   input: {
     ...typography.labelLarge,
     backgroundColor: colors.surface,

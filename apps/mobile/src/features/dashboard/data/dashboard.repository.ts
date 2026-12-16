@@ -13,8 +13,9 @@ const MONTH_NAMES = [
 ];
 
 function formatCurrency(cents: number): string {
-  const soles = (cents / 100).toFixed(2);
-  return `S/ ${soles}`;
+  const sign = cents < 0 ? '-' : '';
+  const soles = (Math.abs(cents) / 100).toFixed(2);
+  return `${sign}S/ ${soles}`;
 }
 
 export const dashboardRepository = {

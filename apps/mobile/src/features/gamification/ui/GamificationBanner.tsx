@@ -22,7 +22,7 @@ export const GamificationBanner: React.FC<GamificationBannerProps> = ({ summary 
   const isCelebration = hasNewBadge || summary.motivationalMessage.tone === 'celebration';
 
   const subtitle = hasNewBadge && featuredBadge
-    ? `Desbloqueaste "${featuredBadge.title}" (+${featuredBadge.points} pts). Toca para ver tus insignias.`
+    ? `"${featuredBadge.title}" · +${featuredBadge.points} pts`
     : summary.motivationalMessage.body;
 
   return (
@@ -66,7 +66,7 @@ export const GamificationBanner: React.FC<GamificationBannerProps> = ({ summary 
           </View>
         </View>
 
-        <Text style={styles.subtitle} numberOfLines={2}>
+        <Text style={styles.subtitle} numberOfLines={1}>
           {subtitle}
         </Text>
       </View>

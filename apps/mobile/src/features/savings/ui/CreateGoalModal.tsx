@@ -21,6 +21,7 @@ export interface CreateGoalModalProps {
   visible: boolean;
   onClose: () => void;
   onSaved: (goal: SavingsGoalWithSimulation) => void;
+  initialGoal?: SavingsGoalWithSimulation | null;
   userId?: string;
 }
 
@@ -34,30 +35,53 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
   visible,
   onClose,
   onSaved,
+  initialGoal = null,
   userId = DEV_USER_ID,
 }) => {
-  const [name, setName] = useState('');
-  const [targetAmountStr, setTargetAmountStr] = useState('');
-  const [currentAmountStr, setCurrentAmountStr] = useState('');
-  const [periodicSavingsStr, setPeriodicSavingsStr] = useState('');
-  const [frequency, setFrequency] = useState<SavingsFrequency>('monthly');
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      {visible ? (
+        <CreateGoalForm
+          key={initialGoal?.id ?? 'new'}
+          onClose={onClose}
+          onSaved={onSaved}
+          initialGoal={initialGoal}
+          userId={userId}
+        />
+      ) : null}
+    </Modal>
+  );
+};
+
+interface CreateGoalFormProps {
+  onClose: () => void;
+  onSaved: (goal: SavingsGoalWithSimulation) => void;
+  initialGoal: SavingsGoalWithSimulation | null;
+  userId: string;
+}
+
+const CreateGoalForm: React.FC<CreateGoalFormProps> = ({
+  onClose,
+  onSaved,
+  initialGoal,
+  userId,
+}) => {
+  const isEdit = initialGoal !== null;
+  const [name, setName] = useState(initialGoal?.name ?? '');
+  const [targetAmountStr, setTargetAmountStr] = useState(
+    initialGoal ? (initialGoal.targetAmountCents / 100).toFixed(2) : ''
+  );
+  const [currentAmountStr, setCurrentAmountStr] = useState(
+    initialGoal ? (initialGoal.currentAmountCents / 100).toFixed(2) : ''
+  );
+  const [periodicSavingsStr, setPeriodicSavingsStr] = useState(
+    initialGoal ? (initialGoal.periodicSavingsCents / 100).toFixed(2) : ''
+  );
+  const [frequency, setFrequency] = useState<SavingsFrequency>(
+    initialGoal?.frequency ?? 'monthly'
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  const resetForm = () => {
-    setName('');
-    setTargetAmountStr('');
-    setCurrentAmountStr('');
-    setPeriodicSavingsStr('');
-    setFrequency('monthly');
-    setError(null);
-    setSaving(false);
-  };
-
-  const handleClose = () => {
-    resetForm();
-    onClose();
-  };
 
   // Conversión reactiva a céntimos enteros
   const targetCents = useMemo(() => {
@@ -66,16 +90,17 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
   }, [targetAmountStr]);
 
   const currentCents = useMemo(() => {
+    if (isEdit && initialGoal) return initialGoal.currentAmountCents;
     const val = parseFloat(currentAmountStr.replace(',', '.'));
     return isNaN(val) || val < 0 ? 0 : Math.round(val * 100);
-  }, [currentAmountStr]);
+  }, [currentAmountStr, isEdit, initialGoal]);
 
   const periodicCents = useMemo(() => {
     const val = parseFloat(periodicSavingsStr.replace(',', '.'));
     return isNaN(val) || val <= 0 ? 0 : Math.round(val * 100);
   }, [periodicSavingsStr]);
 
-  // Simulación en tiempo real (RF-014)
+  // Simulación en tiempo real
   const simulation = useMemo(() => {
     if (targetCents <= 0 || periodicCents <= 0) {
       return null;
@@ -85,10 +110,11 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
       currentAmountCents: currentCents,
       periodicSavingsCents: periodicCents,
       frequency,
+      startDate: initialGoal?.createdAt,
     });
-  }, [targetCents, currentCents, periodicCents, frequency]);
+  }, [targetCents, currentCents, periodicCents, frequency, initialGoal?.createdAt]);
 
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
     setError(null);
 
     if (!name.trim()) {
@@ -101,6 +127,14 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
       return;
     }
 
+    if (!isEdit && currentAmountStr.trim()) {
+      const parsedCurrent = parseFloat(currentAmountStr.replace(',', '.'));
+      if (isNaN(parsedCurrent) || parsedCurrent < 0) {
+        setError('El ahorro inicial debe ser un monto válido mayor o igual a S/ 0.');
+        return;
+      }
+    }
+
     if (periodicCents <= 0) {
       setError('El ahorro periódico debe ser mayor a S/ 0.');
       return;
@@ -108,16 +142,24 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
 
     try {
       setSaving(true);
-      const created = savingsRepository.create(userId, {
-        name: name.trim(),
-        targetAmountCents: targetCents,
-        currentAmountCents: currentCents,
-        periodicSavingsCents: periodicCents,
-        frequency,
-      });
+      const saved =
+        isEdit && initialGoal
+          ? savingsRepository.update(userId, initialGoal.id, {
+              name: name.trim(),
+              targetAmountCents: targetCents,
+              periodicSavingsCents: periodicCents,
+              frequency,
+            })
+          : savingsRepository.create(userId, {
+              name: name.trim(),
+              targetAmountCents: targetCents,
+              currentAmountCents: currentCents,
+              periodicSavingsCents: periodicCents,
+              frequency,
+            });
 
-      onSaved(created);
-      handleClose();
+      onSaved(saved);
+      onClose();
     } catch (err: any) {
       setError(err?.message || 'Error al guardar la meta de ahorro.');
     } finally {
@@ -126,75 +168,78 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
-      <KeyboardAvoidingView
-        style={styles.modalOverlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <View style={styles.modalCard}>
-          {/* Header */}
-          <View style={styles.modalHeader}>
-            <View style={styles.modalTitleRow}>
-              <View style={styles.modalIconBox}>
-                <Icon name="Target" size={20} color={colors.primary} />
-              </View>
-              <Text style={styles.modalTitle}>Nueva Meta de Ahorro</Text>
+    <KeyboardAvoidingView
+      style={styles.modalOverlay}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+      <View style={styles.modalCard}>
+        {/* Header */}
+        <View style={styles.modalHeader}>
+          <View style={styles.modalTitleRow}>
+            <View style={styles.modalIconBox}>
+              <Icon name="Target" size={20} color={colors.primary} />
             </View>
-            <Pressable
-              hitSlop={8}
-              onPress={handleClose}
-              style={styles.closeBtn}
-              accessibilityLabel="Cerrar modal"
-            >
-              <Icon name="X" size={18} color={colors.ink2} />
-            </Pressable>
+            <Text style={styles.modalTitle}>
+              {isEdit ? 'Editar Meta de Ahorro' : 'Nueva Meta de Ahorro'}
+            </Text>
+          </View>
+          <Pressable
+            hitSlop={8}
+            onPress={onClose}
+            style={styles.closeBtn}
+            accessibilityLabel="Cerrar modal"
+          >
+            <Icon name="X" size={18} color={colors.ink2} />
+          </Pressable>
+        </View>
+
+        <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
+          {/* Mensaje de Error */}
+          {error && (
+            <View style={styles.errorBox}>
+              <Icon name="AlertCircle" size={16} color={colors.danger} />
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          )}
+
+          {/* Nombre de la Meta */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Nombre de la meta *</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder="Ej: Fondo de emergencia, Viaje, Laptop..."
+              placeholderTextColor={colors.ink3}
+              value={name}
+              onChangeText={(t) => {
+                setName(t);
+                setError(null);
+              }}
+              maxLength={60}
+            />
           </View>
 
-          <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
-            {/* Mensaje de Error */}
-            {error && (
-              <View style={styles.errorBox}>
-                <Icon name="AlertCircle" size={16} color={colors.danger} />
-                <Text style={styles.errorText}>{error}</Text>
-              </View>
-            )}
-
-            {/* Nombre de la Meta */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Nombre de la meta *</Text>
+          {/* Monto Objetivo */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Monto objetivo *</Text>
+            <View style={styles.amountInputRow}>
+              <Text style={styles.currencyPrefix}>S/</Text>
               <TextInput
-                style={styles.textInput}
-                placeholder="Ej: Fondo de emergencia, Viaje, Laptop..."
+                style={styles.amountInput}
+                placeholder="0.00"
                 placeholderTextColor={colors.ink3}
-                value={name}
+                value={targetAmountStr}
                 onChangeText={(t) => {
-                  setName(t);
+                  setTargetAmountStr(t);
                   setError(null);
                 }}
-                maxLength={60}
+                keyboardType="decimal-pad"
               />
             </View>
+          </View>
 
-            {/* Monto Objetivo */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Monto objetivo *</Text>
-              <View style={styles.amountInputRow}>
-                <Text style={styles.currencyPrefix}>S/</Text>
-                <TextInput
-                  style={styles.amountInput}
-                  placeholder="0.00"
-                  placeholderTextColor={colors.ink3}
-                  value={targetAmountStr}
-                  onChangeText={(t) => {
-                    setTargetAmountStr(t);
-                    setError(null);
-                  }}
-                  keyboardType="decimal-pad"
-                />
-              </View>
-            </View>
-
-            {/* Ahorro Inicial Opcional */}
+          {/* Ahorro Inicial Opcional (solo al crear) */}
+          {!isEdit && (
             <View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>Ahorro inicial ya acumulado (opcional)</Text>
               <View style={styles.amountInputRow}>
@@ -204,121 +249,125 @@ export const CreateGoalModal: React.FC<CreateGoalModalProps> = ({
                   placeholder="0.00"
                   placeholderTextColor={colors.ink3}
                   value={currentAmountStr}
-                  onChangeText={setCurrentAmountStr}
-                  keyboardType="decimal-pad"
-                />
-              </View>
-            </View>
-
-            {/* Frecuencia de Ahorro */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Frecuencia de ahorro *</Text>
-              <View style={styles.frequencyRow}>
-                {FREQUENCY_OPTIONS.map((opt) => {
-                  const selected = frequency === opt.value;
-                  return (
-                    <Pressable
-                      key={opt.value}
-                      style={[styles.freqOption, selected && styles.freqOptionSelected]}
-                      onPress={() => setFrequency(opt.value)}
-                    >
-                      <Text
-                        style={[
-                          styles.freqOptionLabel,
-                          selected && styles.freqOptionLabelSelected,
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                      <Text style={styles.freqOptionDesc}>{opt.desc}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Cuota de Ahorro Periódico */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Cuota a ahorrar por periodo *</Text>
-              <View style={styles.amountInputRow}>
-                <Text style={styles.currencyPrefix}>S/</Text>
-                <TextInput
-                  style={styles.amountInput}
-                  placeholder="0.00"
-                  placeholderTextColor={colors.ink3}
-                  value={periodicSavingsStr}
                   onChangeText={(t) => {
-                    setPeriodicSavingsStr(t);
+                    setCurrentAmountStr(t);
                     setError(null);
                   }}
                   keyboardType="decimal-pad"
                 />
               </View>
             </View>
+          )}
 
-            {/* Tarjeta de Simulación en Tiempo Real (RF-014) */}
-            <View style={styles.simulationContainer}>
-              <View style={styles.simulationHeader}>
-                <Icon name="Sparkles" size={16} color={colors.secondary} />
-                <Text style={styles.simulationTitle}>Simulación de Proyección</Text>
-              </View>
-
-              {simulation ? (
-                <View style={styles.simulationBody}>
-                  <View style={styles.simMetricsRow}>
-                    <View style={styles.simMetricItem}>
-                      <Text style={styles.simMetricLabel}>Tiempo estimado</Text>
-                      <Text style={styles.simMetricValue}>
-                        {formatSimulationPeriodLabel(simulation.periodsNeeded, frequency)}
-                      </Text>
-                    </View>
-                    <View style={styles.simMetricDivider} />
-                    <View style={styles.simMetricItem}>
-                      <Text style={styles.simMetricLabel}>Fecha estimada</Text>
-                      <Text style={styles.simMetricValue}>{simulation.estimatedDate}</Text>
-                    </View>
-                    <View style={styles.simMetricDivider} />
-                    <View style={styles.simMetricItem}>
-                      <Text style={styles.simMetricLabel}>Cuotas</Text>
-                      <Text style={styles.simMetricValue}>{simulation.periodsNeeded}</Text>
-                    </View>
-                  </View>
-
-                  <Text style={styles.simulationSummary}>
-                    Ahorrando S/ {(periodicCents / 100).toFixed(2)} cada periodo, alcanzarás tu meta
-                    de S/ {(targetCents / 100).toFixed(2)} aproximadamente el{' '}
-                    <Text style={{ color: colors.ink, fontWeight: '700' }}>
-                      {simulation.estimatedDate}
+          {/* Frecuencia de Ahorro */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Frecuencia de ahorro *</Text>
+            <View style={styles.frequencyRow}>
+              {FREQUENCY_OPTIONS.map((opt) => {
+                const selected = frequency === opt.value;
+                return (
+                  <Pressable
+                    key={opt.value}
+                    style={[styles.freqOption, selected && styles.freqOptionSelected]}
+                    onPress={() => setFrequency(opt.value)}
+                  >
+                    <Text
+                      style={[
+                        styles.freqOptionLabel,
+                        selected && styles.freqOptionLabelSelected,
+                      ]}
+                    >
+                      {opt.label}
                     </Text>
-                    .
-                  </Text>
-                </View>
-              ) : (
-                <Text style={styles.simulationPlaceholder}>
-                  Ingresa el monto objetivo y la cuota de ahorro para calcular tu fecha estimada en
-                  tiempo real.
-                </Text>
-              )}
+                    <Text style={styles.freqOptionDesc}>{opt.desc}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
-          </ScrollView>
-
-          {/* Botones de Acción */}
-          <View style={styles.modalFooter}>
-            <Pressable style={styles.cancelBtn} onPress={handleClose} disabled={saving}>
-              <Text style={styles.cancelBtnText}>Cancelar</Text>
-            </Pressable>
-
-            <Pressable
-              style={[styles.saveBtn, saving && styles.btnDisabled]}
-              onPress={handleSubmit}
-              disabled={saving}
-            >
-              <Text style={styles.saveBtnText}>{saving ? 'Guardando...' : 'Crear Meta'}</Text>
-            </Pressable>
           </View>
+
+          {/* Cuota de Ahorro Periódico */}
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Cuota a ahorrar por periodo *</Text>
+            <View style={styles.amountInputRow}>
+              <Text style={styles.currencyPrefix}>S/</Text>
+              <TextInput
+                style={styles.amountInput}
+                placeholder="0.00"
+                placeholderTextColor={colors.ink3}
+                value={periodicSavingsStr}
+                onChangeText={(t) => {
+                  setPeriodicSavingsStr(t);
+                  setError(null);
+                }}
+                keyboardType="decimal-pad"
+              />
+            </View>
+          </View>
+
+          {/* Tarjeta de Simulación en Tiempo Real */}
+          <View style={styles.simulationContainer}>
+            <View style={styles.simulationHeader}>
+              <Icon name="Sparkles" size={16} color={colors.secondary} />
+              <Text style={styles.simulationTitle}>Simulación de Proyección</Text>
+            </View>
+
+            {simulation ? (
+              <View style={styles.simulationBody}>
+                <View style={styles.simMetricsRow}>
+                  <View style={styles.simMetricItem}>
+                    <Text style={styles.simMetricLabel}>Tiempo estimado</Text>
+                    <Text style={styles.simMetricValue}>
+                      {formatSimulationPeriodLabel(simulation.periodsNeeded, frequency)}
+                    </Text>
+                  </View>
+                  <View style={styles.simMetricDivider} />
+                  <View style={styles.simMetricItem}>
+                    <Text style={styles.simMetricLabel}>Fecha estimada</Text>
+                    <Text style={styles.simMetricValue}>{simulation.estimatedDate}</Text>
+                  </View>
+                  <View style={styles.simMetricDivider} />
+                  <View style={styles.simMetricItem}>
+                    <Text style={styles.simMetricLabel}>Cuotas</Text>
+                    <Text style={styles.simMetricValue}>{simulation.periodsNeeded}</Text>
+                  </View>
+                </View>
+
+                <Text style={styles.simulationSummary}>
+                  Ahorrando S/ {(periodicCents / 100).toFixed(2)} cada periodo, alcanzarás tu meta
+                  de S/ {(targetCents / 100).toFixed(2)} aproximadamente el{' '}
+                  <Text style={{ color: colors.ink, fontWeight: '700' }}>
+                    {simulation.estimatedDate}
+                  </Text>
+                  .
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.simulationPlaceholder}>
+                Ingresa el monto objetivo y la cuota de ahorro para calcular tu fecha estimada.
+              </Text>
+            )}
+          </View>
+        </ScrollView>
+
+        {/* Botones de Acción */}
+        <View style={styles.modalFooter}>
+          <Pressable style={styles.cancelBtn} onPress={onClose} disabled={saving}>
+            <Text style={styles.cancelBtnText}>Cancelar</Text>
+          </Pressable>
+
+          <Pressable
+            style={[styles.saveBtn, saving && styles.btnDisabled]}
+            onPress={handleSubmit}
+            disabled={saving}
+          >
+            <Text style={styles.saveBtnText}>
+              {saving ? 'Guardando...' : isEdit ? 'Guardar cambios' : 'Crear Meta'}
+            </Text>
+          </Pressable>
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </View>
+    </KeyboardAvoidingView>
   );
 };
 

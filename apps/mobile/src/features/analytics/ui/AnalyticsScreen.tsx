@@ -22,6 +22,51 @@ function formatSoles(cents: number): string {
   return `S/ ${(cents / 100).toFixed(2)}`;
 }
 
+type RecommendationAction =
+  | { kind: 'savings'; label: string; accessibilityLabel: string; route: '/savings' }
+  | { kind: 'budgets'; label: string; accessibilityLabel: string; route: '/budgets' }
+  | null;
+
+function resolveRecommendationAction(
+  rec: SavingsRecommendation,
+  totalPotentialSavingsCents: number
+): RecommendationAction {
+  if (rec.type === 'budget_risk' || rec.type === 'category_spike') {
+    return {
+      kind: 'budgets',
+      label: 'Ajustar presupuesto',
+      accessibilityLabel: rec.relatedCategoryName
+        ? `Ajustar presupuesto de ${rec.relatedCategoryName}`
+        : 'Ajustar presupuesto',
+      route: '/budgets',
+    };
+  }
+
+  if (rec.type === 'peak_day_control') {
+    return null;
+  }
+
+  const projectedCents =
+    rec.estimatedMonthlySavingsCents > 0
+      ? rec.estimatedMonthlySavingsCents
+      : rec.type === 'goal_allocation'
+        ? totalPotentialSavingsCents
+        : 0;
+
+  if (projectedCents <= 0) {
+    return null;
+  }
+
+  return {
+    kind: 'savings',
+    label: `Planificar meta de ${formatSoles(projectedCents)}/mes`,
+    accessibilityLabel: rec.relatedGoalName
+      ? `Planificar meta ${rec.relatedGoalName} con ${formatSoles(projectedCents)} al mes`
+      : `Planificar meta de ahorro de ${formatSoles(projectedCents)} al mes`,
+    route: '/savings',
+  };
+}
+
 function getPriorityStyle(priority: RecommendationPriority): {
   label: string;
   bg: string;
@@ -108,12 +153,11 @@ export const AnalyticsScreen: React.FC = () => {
 
         <Pressable
           onPress={handleRefresh}
-          style={styles.aiBadgeBtn}
+          style={styles.headerBtn}
           accessibilityRole="button"
           accessibilityLabel="Actualizar análisis"
         >
-          <Icon name="Sparkles" size={14} color={colors.primary} />
-          <Text style={styles.aiBadgeText}>IA Local</Text>
+          <Icon name="RefreshCw" size={16} color={colors.primary} />
         </Pressable>
       </View>
 
@@ -130,10 +174,8 @@ export const AnalyticsScreen: React.FC = () => {
             <Text style={styles.emptyTitle}>
               Aún no hay suficientes gastos para analizar
             </Text>
-            <Text style={styles.emptySubtitle}>
-              Registra tus compras diarias por voz o manualmente para que el motor
-              analítico detecte gastos hormiga, variaciones mensuales y oportunidades de
-              ahorro.
+            <Text style={styles.emptySubtitle} numberOfLines={1}>
+              Registra tus compras para detectar patrones y ahorros.
             </Text>
             <Pressable
               onPress={() => router.push('/new-expense')}
@@ -237,11 +279,14 @@ export const AnalyticsScreen: React.FC = () => {
                 <Text style={styles.sectionTitle}>
                   RECOMENDACIONES INTELIGENTES
                 </Text>
-                <Text style={styles.sectionBadge}>ON-DEVICE</Text>
               </View>
 
               {report.recommendations.map((rec: SavingsRecommendation) => {
                 const pStyle = getPriorityStyle(rec.priority);
+                const action = resolveRecommendationAction(
+                  rec,
+                  report.totalPotentialSavingsCents
+                );
                 return (
                   <View key={rec.id} style={styles.recCard}>
                     <View style={styles.recHeaderRow}>
@@ -279,27 +324,40 @@ export const AnalyticsScreen: React.FC = () => {
                       <Text style={styles.tipText}>{rec.actionableTip}</Text>
                     </View>
 
-                    {/* Acción rápida para vincular o abonar a meta de ahorro (/savings) */}
-                    <View style={styles.recFooterRow}>
-                      <Pressable
-                        onPress={() => router.push('/savings')}
-                        style={styles.recGoalBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          rec.relatedGoalName
-                            ? `Abonar a meta ${rec.relatedGoalName}`
-                            : 'Vincular con una meta de ahorro'
-                        }
-                      >
-                        <Icon name="Target" size={14} color={colors.secondary} />
-                        <Text style={styles.recGoalBtnText}>
-                          {rec.relatedGoalName
-                            ? `Destinar a "${rec.relatedGoalName}"`
-                            : 'Impulsar meta de ahorro'}
-                        </Text>
-                        <Icon name="ChevronRight" size={14} color={colors.secondary} />
-                      </Pressable>
-                    </View>
+                    {/* Acción contextual según el tipo de recomendación */}
+                    {action && (
+                      <View style={styles.recFooterRow}>
+                        <Pressable
+                          onPress={() => router.push(action.route)}
+                          style={styles.recGoalBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel={action.accessibilityLabel}
+                        >
+                          <Icon
+                            name={action.kind === 'savings' ? 'Target' : 'PieChart'}
+                            size={14}
+                            color={
+                              action.kind === 'savings' ? colors.secondary : colors.primary
+                            }
+                          />
+                          <Text
+                            style={[
+                              styles.recGoalBtnText,
+                              action.kind === 'budgets' && { color: colors.primary },
+                            ]}
+                          >
+                            {action.label}
+                          </Text>
+                          <Icon
+                            name="ChevronRight"
+                            size={14}
+                            color={
+                              action.kind === 'savings' ? colors.secondary : colors.primary
+                            }
+                          />
+                        </Pressable>
+                      </View>
+                    )}
                   </View>
                 );
               })}

@@ -66,7 +66,7 @@ export const EDUCATION_TIPS: EducationTip[] = [
     summary: 'Elige la estrategia que mejor se adapte a tus tasas de interés y saldo.',
     body: 'El método Avalancha prioriza la deuda con mayor tasa anual para pagar menos intereses en total. El método Bola de nieve prioriza el saldo más pequeño para cancelar obligaciones rápido y ganar impulso.',
     example:
-      'En el módulo Priorizar deudas (RF-015) cubre primero todos los pagos mínimos y destina todo excedente a la deuda #1.',
+      'En Priorizar deudas, cubre primero todos los pagos mínimos y destina cualquier monto adicional a la deuda #1.',
     actionRoute: '/debts',
     actionLabel: 'Priorizar deudas',
   },

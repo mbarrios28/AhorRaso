@@ -7,12 +7,14 @@ import {
   Pressable,
   Alert,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { colors, spacing, radius, typography } from '@/core/theme';
 import { Icon } from '@/core/ui';
 import { DEV_USER_ID } from '@/core/dev/constants';
+import { budgetsRepository } from '@/features/budgets/data/budgets.repository';
 import { Category, CategoryType } from '../domain/types';
 import { categoriesRepository } from '../data/categories.repository';
 import { CategoryError } from '../domain/errors';
@@ -58,33 +60,62 @@ export const CategoriesScreen: React.FC = () => {
     }, [loadCategories])
   );
 
+  const notifyMessage = (title: string, message: string) => {
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined') {
+        window.alert(`${title}: ${message}`);
+      }
+    } else {
+      Alert.alert(title, message);
+    }
+  };
+
   const handleDelete = (category: Category) => {
-    Alert.alert(
-      'Eliminar categoría',
-      `¿Seguro que quieres eliminar «${category.name}»? Esta acción no se puede deshacer.`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: () => {
-            try {
-              categoriesRepository.delete(DEV_USER_ID, category.id);
-              loadCategories();
-            } catch (e) {
-              if (e instanceof CategoryError && e.code === 'IN_USE') {
-                // Informa al usuario por qué no puede eliminarse (RF-005.4.3)
-                Alert.alert('Categoría en uso', e.message);
-              } else if (e instanceof CategoryError) {
-                Alert.alert('No se pudo eliminar', e.message);
-              } else {
-                Alert.alert('No se pudo eliminar', 'Ocurrió un error inesperado. Intenta de nuevo.');
-              }
-            }
+    const activeBudgetsCount = budgetsRepository.countActiveByCategory(category.id);
+    if (activeBudgetsCount > 0) {
+      notifyMessage(
+        'Categoría con presupuesto activo',
+        `«${category.name}» tiene ${activeBudgetsCount} ${
+          activeBudgetsCount === 1 ? 'presupuesto activo' : 'presupuestos activos'
+        }. Elimina primero el presupuesto para poder borrarla.`
+      );
+      return;
+    }
+
+    const executeDelete = () => {
+      try {
+        categoriesRepository.delete(DEV_USER_ID, category.id);
+        loadCategories();
+      } catch (e) {
+        if (e instanceof CategoryError && e.code === 'IN_USE') {
+          notifyMessage('Categoría en uso', e.message);
+        } else if (e instanceof CategoryError) {
+          notifyMessage('No se pudo eliminar', e.message);
+        } else {
+          notifyMessage('No se pudo eliminar', 'Ocurrió un error inesperado. Intenta de nuevo.');
+        }
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      const confirmed =
+        typeof window !== 'undefined' &&
+        window.confirm(`¿Seguro que quieres eliminar «${category.name}»? Esta acción no se puede deshacer.`);
+      if (confirmed) executeDelete();
+    } else {
+      Alert.alert(
+        'Eliminar categoría',
+        `¿Seguro que quieres eliminar «${category.name}»? Esta acción no se puede deshacer.`,
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: 'Eliminar',
+            style: 'destructive',
+            onPress: executeDelete,
           },
-        },
-      ]
-    );
+        ]
+      );
+    }
   };
 
   const renderCategoryRow = (category: Category) => {
@@ -116,9 +147,6 @@ export const CategoriesScreen: React.FC = () => {
               </Text>
             </View>
           </View>
-          <Text style={styles.rowMeta}>
-            {category.type === 'income' ? 'Ingreso' : 'Gasto'} · {category.color}
-          </Text>
         </View>
 
         {!isProtected && (
@@ -212,27 +240,21 @@ export const CategoriesScreen: React.FC = () => {
         <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
           {renderSection(
             'GASTOS',
-            'Categorías disponibles al registrar gastos',
+            'Al registrar gastos',
             expenseCats,
             'expense'
           )}
           {renderSection(
             'INGRESOS',
-            'Categorías disponibles al registrar ingresos',
+            'Al registrar ingresos',
             incomeCats,
             'income'
           )}
 
-          {/* Info Box */}
-          <View style={styles.infoBox}>
-            <View style={styles.infoBadge}>
-              <Text style={styles.infoBadgeText}>Gestión de categorías</Text>
-            </View>
-            <Text style={styles.infoText}>
-              Las categorías por defecto son protegidas. Solo puedes editar o eliminar categorías
-              personalizadas sin movimientos asociados.
-            </Text>
-          </View>
+          {/* Nota informativa */}
+          <Text style={styles.infoText} numberOfLines={1}>
+            Solo puedes editar o eliminar categorías personalizadas sin movimientos.
+          </Text>
         </ScrollView>
       )}
 

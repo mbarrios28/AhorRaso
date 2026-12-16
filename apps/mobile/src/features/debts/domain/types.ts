@@ -38,6 +38,10 @@ export const createDebtSchema = z.object({
 
 export type CreateDebtInput = z.input<typeof createDebtSchema>;
 
+export const debtPaymentSchema = decimalField('el monto a abonar').pipe(
+  z.number().positive('El monto a abonar debe ser mayor que cero.'),
+);
+
 export function formatDebtDecimal(units: number): string {
   const digits = String(units).padStart(3, '0');
   return `${digits.slice(0, -2)},${digits.slice(-2)}`;
