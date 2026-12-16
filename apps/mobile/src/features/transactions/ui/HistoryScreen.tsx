@@ -150,27 +150,13 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({ userId = DEV_USER_
     [queryFilters]
   );
 
+  const advancedFilterCount = useMemo(
+    () => countActiveHistoryFilters(advancedFilters),
+    [advancedFilters]
+  );
+
   const activeChips = useMemo(() => {
     const chips: { key: string; label: string; onClear: () => void }[] = [];
-
-    if (typeFilter !== 'all') {
-      chips.push({
-        key: 'type',
-        label: typeFilter === 'income' ? 'Ingresos' : 'Gastos',
-        onClear: () => setTypeFilter('all'),
-      });
-    }
-
-    if (searchTerm.trim()) {
-      chips.push({
-        key: 'search',
-        label: `«${searchTerm.trim()}»`,
-        onClear: () => {
-          setSearchInput('');
-          setSearchTerm('');
-        },
-      });
-    }
 
     if (advancedFilters.from || advancedFilters.to) {
       chips.push({
@@ -227,7 +213,7 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({ userId = DEV_USER_
     }
 
     return chips;
-  }, [advancedFilters, categoriesList, merchantsList, searchTerm, typeFilter]);
+  }, [advancedFilters, categoriesList, merchantsList]);
 
   const renderItem = useCallback(
     ({ item }: { item: HistoryItem }) => {
@@ -274,10 +260,7 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({ userId = DEV_USER_
               {isIncome ? '+ ' : '- '}
               {formatSoles(item.amountCents)}
             </Text>
-            <Text style={styles.rowType}>{isIncome ? 'Ingreso' : 'Gasto'}</Text>
           </View>
-
-          <Icon name="Pencil" size={13} color={colors.ink3} />
         </Pressable>
       );
     },
@@ -296,7 +279,7 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({ userId = DEV_USER_
         </View>
         <View style={styles.totalDivider} />
         <View style={styles.totalColumn}>
-          <Text style={styles.totalLabel}>EGRESOS</Text>
+          <Text style={styles.totalLabel}>GASTOS</Text>
           <Text style={[styles.totalValue, { color: colors.tertiary }]}>
             {formatSoles(totals.expenseCents)}
           </Text>
@@ -310,10 +293,10 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({ userId = DEV_USER_
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>
-          {activeFilterCount > 0 ? 'RESULTADOS FILTRADOS' : 'TODAS LAS TRANSACCIONES'}
+          {activeFilterCount > 0 ? 'FILTRADOS' : 'MOVIMIENTOS'}
         </Text>
         <Text style={styles.countText}>
-          {items.length} de {total} registros
+          {items.length} / {total}
         </Text>
       </View>
 
@@ -367,10 +350,10 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({ userId = DEV_USER_
       <Text style={styles.emptyTitle}>
         {activeFilterCount > 0 ? 'Sin resultados con estos filtros' : 'Sin movimientos aún'}
       </Text>
-      <Text style={styles.emptySubtitle}>
+      <Text style={styles.emptySubtitle} numberOfLines={1}>
         {activeFilterCount > 0
-          ? 'Prueba con otro rango de fechas, categoría o establecimiento.'
-          : 'Los gastos e ingresos que registres aparecerán aquí para auditar tus saldos.'}
+          ? 'Prueba ajustando tus filtros.'
+          : 'Tus movimientos aparecerán aquí.'}
       </Text>
       {activeFilterCount > 0 && (
         <Pressable onPress={clearAllFilters} style={styles.emptyBtn} accessibilityRole="button">
@@ -414,9 +397,9 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({ userId = DEV_USER_
         >
           <Icon name="SlidersHorizontal" size={18} color={colors.ink} />
           <Text style={styles.filterBtnText}>Filtros</Text>
-          {activeFilterCount > 0 && (
+          {advancedFilterCount > 0 && (
             <View style={styles.filterBadge}>
-              <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+              <Text style={styles.filterBadgeText}>{advancedFilterCount}</Text>
             </View>
           )}
         </Pressable>
@@ -429,7 +412,7 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({ userId = DEV_USER_
           <TextInput
             value={searchInput}
             onChangeText={setSearchInput}
-            placeholder="Buscar por comercio, nota o fuente"
+            placeholder="Buscar comercio o nota"
             placeholderTextColor={colors.ink3}
             style={styles.searchInput}
             autoCapitalize="none"
@@ -494,12 +477,16 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({ userId = DEV_USER_
         onClose={() => setFiltersVisible(false)}
       />
 
-      {/* Cambio de categoría (RF-004) */}
+      {/* Cambio de categoría o eliminación */}
       <EditTransactionCategoryModal
         visible={selectedTx !== null}
         transaction={selectedTx}
         onClose={() => setSelectedTx(null)}
         onSaved={() => {
+          loadFilterOptions();
+          reload();
+        }}
+        onDeleted={() => {
           loadFilterOptions();
           reload();
         }}

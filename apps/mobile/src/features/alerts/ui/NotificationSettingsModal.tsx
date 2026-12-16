@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+﻿import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -29,35 +29,66 @@ const AVAILABLE_THRESHOLDS = [
   { value: 100, label: '100 %', desc: 'Tope alcanzado o sobregiro presupuestal' },
 ];
 
+function loadInitialPreferences(
+  userId: string
+): Pick<NotificationPreferences, 'enabled' | 'thresholds' | 'channelInApp' | 'channelPush'> {
+  try {
+    return alertsRepository.getPreferences(userId);
+  } catch (e) {
+    console.error('Error al cargar preferencias de alerta:', e);
+    return {
+      enabled: true,
+      thresholds: [50, 80, 100],
+      channelInApp: true,
+      channelPush: false,
+    };
+  }
+}
+
 export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps> = ({
   visible,
   onClose,
   userId = DEV_USER_ID,
   onSaved,
 }) => {
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      {visible ? (
+        <NotificationSettingsForm
+          key={userId}
+          onClose={onClose}
+          userId={userId}
+          onSaved={onSaved}
+        />
+      ) : null}
+    </Modal>
+  );
+};
+
+interface NotificationSettingsFormProps {
+  onClose: () => void;
+  userId: string;
+  onSaved?: (prefs: NotificationPreferences) => void;
+}
+
+const NotificationSettingsForm: React.FC<NotificationSettingsFormProps> = ({
+  onClose,
+  userId,
+  onSaved,
+}) => {
   const insets = useSafeAreaInsets();
-  const [enabled, setEnabled] = useState(true);
-  const [selectedThresholds, setSelectedThresholds] = useState<number[]>([50, 80, 100]);
-  const [channelInApp, setChannelInApp] = useState(true);
-  const [channelPush, setChannelPush] = useState(false);
+  const [initialPrefs] = useState(() => loadInitialPreferences(userId));
+  const [enabled, setEnabled] = useState(initialPrefs.enabled);
+  const [selectedThresholds, setSelectedThresholds] = useState<number[]>(initialPrefs.thresholds);
+  const [channelInApp, setChannelInApp] = useState(initialPrefs.channelInApp);
+  const [channelPush, setChannelPush] = useState(initialPrefs.channelPush);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-
-  // Cargar preferencias guardadas al abrir
-  useEffect(() => {
-    if (visible) {
-      try {
-        const prefs = alertsRepository.getPreferences(userId);
-        setEnabled(prefs.enabled);
-        setSelectedThresholds(prefs.thresholds);
-        setChannelInApp(prefs.channelInApp);
-        setChannelPush(prefs.channelPush);
-        setFeedback(null);
-      } catch (e) {
-        console.error('Error al cargar preferencias de alerta:', e);
-      }
-    }
-  }, [visible, userId]);
 
   const toggleThreshold = (val: number) => {
     setSelectedThresholds((prev) => {
@@ -84,7 +115,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
       });
       if (onSaved) onSaved(saved);
       onClose();
-    } catch (e: any) {
+    } catch {
       setFeedback('Error al guardar preferencias de alerta');
     } finally {
       setSaving(false);
@@ -92,15 +123,9 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <View style={styles.overlay}>
-        <Pressable style={styles.backdrop} onPress={onClose} />
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.base) + 12 }]}>
+    <View style={styles.overlay}>
+      <Pressable style={styles.backdrop} onPress={onClose} />
+      <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.base) + 12 }]}>
           {/* Header */}
           <View style={styles.header}>
             <View>
@@ -135,8 +160,8 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
                     />
                     <Text style={styles.cardTitle}>Alertas de Presupuesto</Text>
                   </View>
-                  <Text style={styles.cardDescription}>
-                    Recibe notificaciones cuando el gasto se acerque o supere los límites fijados.
+                  <Text style={styles.cardDescription} numberOfLines={1}>
+                    Avisos cuando el gasto se acerca a tu límite.
                   </Text>
                 </View>
                 <Switch
@@ -151,8 +176,8 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
             {/* Umbrales de Porcentaje */}
             <View style={[styles.section, !enabled && styles.disabledSection]}>
               <Text style={styles.sectionTitle}>UMBRALES DE ALERTA</Text>
-              <Text style={styles.sectionSubtitle}>
-                Elige en qué porcentajes del presupuesto deseas recibir aviso:
+              <Text style={styles.sectionSubtitle} numberOfLines={1}>
+                Elige en qué porcentajes recibir aviso:
               </Text>
 
               <View style={styles.thresholdsList}>
@@ -234,15 +259,10 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
               </View>
             </View>
 
-            {/* Caja Informativa Anti-Spam (RNF-010) */}
-            <View style={styles.infoBox}>
-              <View style={styles.infoBadge}>
-                <Text style={styles.infoBadgeText}>RNF-010 · CONTROL ANTI-SPAM</Text>
-              </View>
-              <Text style={styles.infoText}>
-                Para evitar avisos repetitivos e invasivos, cada umbral solo emitirá una única notificación por periodo presupuestal.
-              </Text>
-            </View>
+            {/* Nota informativa */}
+            <Text style={styles.infoText} numberOfLines={1}>
+              Recibirás solo un aviso por umbral en cada periodo.
+            </Text>
 
             {feedback ? <Text style={styles.errorText}>{feedback}</Text> : null}
           </ScrollView>
@@ -262,7 +282,6 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
           </View>
         </View>
       </View>
-    </Modal>
   );
 };
 

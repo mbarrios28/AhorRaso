@@ -220,4 +220,31 @@ describe('dashboardRepository (RF-008)', () => {
     expect(summary.categoryExpenses).toHaveLength(1);
     expect(summary.categoryExpenses[0].amountCents).toBe(3000);
   });
+
+  it('muestra saldo negativo cuando los gastos superan los ingresos sin truncarlo a cero', () => {
+    const refDate = new Date('2026-10-15T12:00:00Z');
+
+    transactionsRepository.createIncome(DEV_USER_ID, {
+      amountCents: 5000, // S/ 50.00
+      occurredOn: '2026-10-02',
+      categoryId: sueldoCatId,
+      source: 'Ingreso menor',
+      entryMethod: 'manual',
+    });
+
+    transactionsRepository.createExpense(DEV_USER_ID, {
+      amountCents: 12550, // S/ 125.50
+      occurredOn: '2026-10-05',
+      categoryId: alimentacionCatId,
+      paymentMethod: 'cash',
+      entryMethod: 'manual',
+    });
+
+    const summary = dashboardRepository.getDashboardSummary(DEV_USER_ID, refDate);
+
+    expect(summary.balanceCents).toBe(-7550);
+    expect(summary.formattedBalance).toBe('-S/ 75.50');
+    expect(summary.projection.safeDailyCents).toBe(0);
+    expect(summary.projection.formattedSafeDaily).toBe('S/ 0.00');
+  });
 });

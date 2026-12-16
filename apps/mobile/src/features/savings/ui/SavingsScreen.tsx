@@ -22,15 +22,20 @@ import { AddProgressModal } from './AddProgressModal';
 export const SavingsScreen: React.FC = () => {
   const [activeGoals, setActiveGoals] = useState<SavingsGoalWithSimulation[]>([]);
   const [createModalVisible, setCreateModalVisible] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<SavingsGoalWithSimulation | null>(null);
   const [progressModalVisible, setProgressModalVisible] = useState(false);
   const [selectedGoal, setSelectedGoal] = useState<SavingsGoalWithSimulation | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   const loadGoals = useCallback(() => {
     try {
       const list = savingsRepository.listActive(DEV_USER_ID);
       setActiveGoals(list);
+      setLoadError(null);
     } catch (e) {
       console.error('Error al cargar metas de ahorro:', e);
+      setLoadError('No se pudieron cargar tus metas de ahorro.');
     }
   }, []);
 
@@ -48,7 +53,20 @@ export const SavingsScreen: React.FC = () => {
       ? Math.min(100, Math.round((totalSavedCents / totalTargetCents) * 100))
       : 0;
 
+  const handleOpenCreate = () => {
+    setFeedback(null);
+    setEditingGoal(null);
+    setCreateModalVisible(true);
+  };
+
+  const handleOpenEdit = (goal: SavingsGoalWithSimulation) => {
+    setFeedback(null);
+    setEditingGoal(goal);
+    setCreateModalVisible(true);
+  };
+
   const handleOpenAddProgress = (goal: SavingsGoalWithSimulation) => {
+    setFeedback(null);
     setSelectedGoal(goal);
     setProgressModalVisible(true);
   };
@@ -101,13 +119,13 @@ export const SavingsScreen: React.FC = () => {
               Metas de Ahorro
             </Text>
             <Text style={styles.headerSubtitle} numberOfLines={1} ellipsizeMode="tail">
-              Proyección y disciplina financiera (RF-007 / RF-014)
+              Tus objetivos de ahorro
             </Text>
           </View>
 
           <Pressable
             style={styles.createButton}
-            onPress={() => setCreateModalVisible(true)}
+            onPress={handleOpenCreate}
             accessibilityRole="button"
             accessibilityLabel="Crear nueva meta de ahorro"
           >
@@ -115,6 +133,33 @@ export const SavingsScreen: React.FC = () => {
             <Text style={styles.createButtonText}>Nueva Meta</Text>
           </Pressable>
         </View>
+
+        {feedback && (
+          <View style={styles.feedbackBanner}>
+            <Icon name="CheckCircle2" size={16} color={colors.secondary} />
+            <Text style={styles.feedbackText} numberOfLines={1}>
+              {feedback}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cerrar aviso"
+              hitSlop={8}
+              onPress={() => setFeedback(null)}
+            >
+              <Icon name="X" size={14} color={colors.secondary} />
+            </Pressable>
+          </View>
+        )}
+
+        {loadError && (
+          <View style={styles.errorBanner}>
+            <Icon name="AlertCircle" size={16} color={colors.danger} />
+            <Text style={styles.errorText}>{loadError}</Text>
+            <Pressable accessibilityRole="button" onPress={loadGoals}>
+              <Text style={styles.retryText}>Reintentar</Text>
+            </Pressable>
+          </View>
+        )}
 
         {/* Resumen Agregado (si hay metas activas) */}
         {activeGoals.length > 0 && (
@@ -163,13 +208,12 @@ export const SavingsScreen: React.FC = () => {
               <Icon name="Target" size={40} color={colors.ink3} />
             </View>
             <Text style={styles.emptyTitle}>Sin metas de ahorro activas</Text>
-            <Text style={styles.emptyDescription}>
-              Define tus objetivos (fondo de emergencia, viajes, compras importantes) y simula tu
-              tiempo de ahorro en tiempo real.
+            <Text style={styles.emptyDescription} numberOfLines={1}>
+              Define un objetivo y proyecta tu ahorro.
             </Text>
             <Pressable
               style={styles.emptyCtaButton}
-              onPress={() => setCreateModalVisible(true)}
+              onPress={handleOpenCreate}
             >
               <Icon name="Plus" size={18} color="#0D0D0F" strokeWidth={2.5} />
               <Text style={styles.emptyCtaText}>Crear Primera Meta</Text>
@@ -182,6 +226,7 @@ export const SavingsScreen: React.FC = () => {
                 key={goal.id}
                 goal={goal}
                 onAddProgress={handleOpenAddProgress}
+                onEdit={handleOpenEdit}
                 onDelete={handleDeleteGoal}
               />
             ))}
@@ -189,12 +234,20 @@ export const SavingsScreen: React.FC = () => {
         )}
       </ScrollView>
 
-      {/* Modal de Creación */}
+      {/* Modal de Creación / Edición */}
       <CreateGoalModal
         visible={createModalVisible}
-        onClose={() => setCreateModalVisible(false)}
-        onSaved={() => {
+        initialGoal={editingGoal}
+        onClose={() => {
           setCreateModalVisible(false);
+          setEditingGoal(null);
+        }}
+        onSaved={(saved) => {
+          if (saved.status === 'completed') {
+            setFeedback(`¡Meta "${saved.name}" completada al 100%!`);
+          } else if (editingGoal) {
+            setFeedback(`Meta "${saved.name}" actualizada.`);
+          }
           loadGoals();
         }}
       />
@@ -207,9 +260,12 @@ export const SavingsScreen: React.FC = () => {
           setProgressModalVisible(false);
           setSelectedGoal(null);
         }}
-        onSaved={() => {
-          setProgressModalVisible(false);
-          setSelectedGoal(null);
+        onSaved={(updated) => {
+          if (updated.status === 'completed') {
+            setFeedback(`¡Meta "${updated.name}" completada al 100%!`);
+          } else {
+            setFeedback(`Abono registrado en "${updated.name}".`);
+          }
           loadGoals();
         }}
       />
@@ -378,5 +434,44 @@ const styles = StyleSheet.create({
   },
   goalsList: {
     gap: spacing.sm,
+  },
+  feedbackBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: 'rgba(14, 163, 113, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(14, 163, 113, 0.35)',
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  feedbackText: {
+    ...typography.bodySmall,
+    color: colors.secondary,
+    fontWeight: '600',
+    flex: 1,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+    borderWidth: 1,
+    borderColor: colors.danger,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  errorText: {
+    ...typography.bodySmall,
+    color: colors.danger,
+    flex: 1,
+  },
+  retryText: {
+    ...typography.bodySmall,
+    color: colors.ink,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
 });

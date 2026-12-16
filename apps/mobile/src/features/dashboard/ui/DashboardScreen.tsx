@@ -18,7 +18,6 @@ import {
   GamificationBanner,
 } from '@/features/gamification';
 import {
-  formatSolesFromCents,
   merchantReportRepository,
   MonthlyMerchantReport,
 } from '@/features/merchants';
@@ -90,6 +89,7 @@ export function DashboardScreen() {
   );
 
   const monthLabel = summary ? summary.monthName.slice(0, 3).toUpperCase() : 'MES';
+  const isNegativeBalance = (summary?.balanceCents ?? 0) < 0;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -101,7 +101,9 @@ export function DashboardScreen() {
               {userProfile?.displayName && userProfile.displayName !== LEGACY_DEMO_PROFILE_NAME
                 ? `Hola, ${userProfile.displayName}` : 'Hola'}
             </Text>
-            <Text style={styles.campus}>UNSA · Arequipa</Text>
+            <Text style={styles.campus} numberOfLines={1}>
+              {summary ? `${summary.monthName} ${summary.year}` : 'Resumen mensual'}
+            </Text>
           </View>
           <Pressable
             onPress={() => router.push('/profile')}
@@ -121,23 +123,23 @@ export function DashboardScreen() {
         <View style={styles.balanceCard}>
           <View style={styles.balanceHeaderRow}>
             <Text style={styles.balanceLabel}>SALDO DISPONIBLE</Text>
-            <View style={styles.balanceTrendBadge}>
-              <Icon name="TrendingUp" size={12} color={colors.secondary} />
-              <Text style={styles.balanceTrendText}>Activo</Text>
-            </View>
           </View>
-          <Text style={styles.balanceAmount}>{summary?.formattedBalance || 'S/ 0.00'}</Text>
+          <Text
+            style={[
+              styles.balanceAmount,
+              isNegativeBalance && styles.balanceAmountNegative,
+            ]}
+          >
+            {summary?.formattedBalance || 'S/ 0.00'}
+          </Text>
           <View style={styles.balanceFooter}>
-            <Text style={styles.balanceFooterText}>
-              Disponible para {summary?.monthName || 'el mes'} · {summary?.totalTransactionsCount || 0} transacciones locales
+            <Text style={styles.balanceFooterText} numberOfLines={1}>
+              {summary?.monthName || 'Este mes'} · {summary?.totalTransactionsCount || 0} movimientos
             </Text>
           </View>
         </View>
 
-        {/* Banner Motivacional y Micro-recompensas (HU-12 / RF-019) */}
-        <GamificationBanner summary={gamification} />
-
-        {/* Banner de Alertas Críticas de Presupuesto (DSV-01 / RF-011) */}
+        {/* Banner de Alertas Críticas de Presupuesto (inmediatamente bajo el saldo) */}
         {budgetAlerts.length > 0 && (
           <AlertBanner
             alerts={budgetAlerts}
@@ -147,7 +149,7 @@ export function DashboardScreen() {
           />
         )}
 
-        {/* 3. Cuadrícula Simétrica de Acciones y Resumen Mensual (DSV-02 / DSV-03 / RF-008) */}
+        {/* 3. Cuadrícula Simétrica de Acciones y Resumen Mensual */}
         <View style={styles.symmetricGrid}>
           {/* Columna Izquierda: Ingresos */}
           <View style={styles.gridColumn}>
@@ -164,10 +166,9 @@ export function DashboardScreen() {
               <View style={styles.ctaIconIncome}>
                 <Icon name="ArrowUpRight" size={18} color="#0D0D0F" strokeWidth={2.4} />
               </View>
-              <View style={styles.ctaHalfContent}>
-                <Text style={styles.ctaHalfTitle}>Nuevo ingreso</Text>
-                <Text style={styles.ctaHalfSubtitle}>Registrar entrada</Text>
-              </View>
+              <Text style={styles.ctaHalfTitle} numberOfLines={1}>
+                Nuevo ingreso
+              </Text>
             </Pressable>
 
             {/* Card Ingresos del Mes */}
@@ -197,10 +198,9 @@ export function DashboardScreen() {
               <View style={styles.ctaIconExpense}>
                 <Icon name="ArrowDownRight" size={18} color="#0D0D0F" strokeWidth={2.4} />
               </View>
-              <View style={styles.ctaHalfContent}>
-                <Text style={styles.ctaHalfTitle}>Nuevo gasto</Text>
-                <Text style={styles.ctaHalfSubtitle}>Registrar compra</Text>
-              </View>
+              <Text style={styles.ctaHalfTitle} numberOfLines={1}>
+                Nuevo gasto
+              </Text>
             </Pressable>
 
             {/* Card Gastos del Mes */}
@@ -216,23 +216,16 @@ export function DashboardScreen() {
           </View>
         </View>
 
-        {/* 5. Proyección Fin de Mes y Diario Seguro (RF-008 / HU-04) */}
+        {/* 4. Proyección Fin de Mes y Diario Seguro */}
         <View style={styles.projectionCard}>
           <View style={styles.projectionHeaderRow}>
-            <Text style={styles.projectionTitle}>PROYECCIÓN FIN DE MES</Text>
+            <Text style={styles.projectionTitle}>GASTO DIARIO SEGURO</Text>
             <View style={styles.safeDailyBadge}>
               <Text style={styles.safeDailyAmount}>
                 {summary?.projection.formattedSafeDaily || 'S/ 0.00'}
               </Text>
               <Text style={styles.safeDailyUnit}> / día</Text>
             </View>
-          </View>
-
-          <View style={styles.projectionSubRow}>
-            <Text style={styles.projectionDaysText}>
-              Quedan {summary?.projection.daysRemaining ?? 0} días de ciclo
-            </Text>
-            <Text style={styles.projectionLabelBadge}>DIARIO SEGURO</Text>
           </View>
 
           {/* Barra de progreso del ciclo mensual */}
@@ -244,12 +237,15 @@ export function DashboardScreen() {
               ]}
             />
           </View>
-          <Text style={styles.cycleElapsedText}>
-            {summary?.projection.cycleElapsedPercentage || 0}% del ciclo consumido
+          <Text style={styles.cycleElapsedText} numberOfLines={1}>
+            Quedan {summary?.projection.daysRemaining ?? 0} días · {summary?.projection.cycleElapsedPercentage || 0}% del mes
           </Text>
         </View>
 
-        {/* Acceso Directo Destacado: Análisis de Patrones y Recomendaciones IA (HU-09 / RF-012 / RF-013) */}
+        {/* Banner Motivacional y Micro-recompensas (debajo de la proyección) */}
+        <GamificationBanner summary={gamification} />
+
+        {/* Acceso Directo Destacado: Análisis de Patrones y Recomendaciones */}
         <Pressable
           onPress={() => router.push('/analytics')}
           style={({ pressed }) => [
@@ -264,7 +260,9 @@ export function DashboardScreen() {
           </View>
           <View style={styles.insightsContent}>
             <View style={styles.insightsHeaderRow}>
-              <Text style={styles.insightsTitle}>Análisis de Consumo e Insights</Text>
+              <Text style={styles.insightsTitle} numberOfLines={1}>
+                Insights de gasto
+              </Text>
               {analyticsReport && analyticsReport.totalPotentialSavingsCents > 0 && (
                 <View style={styles.insightsSavingsPill}>
                   <Text style={styles.insightsSavingsText}>
@@ -273,23 +271,22 @@ export function DashboardScreen() {
                 </View>
               )}
             </View>
-            <Text style={styles.insightsSubtitle} numberOfLines={2}>
+            <Text style={styles.insightsSubtitle} numberOfLines={1}>
               {analyticsReport && analyticsReport.recommendations.length > 0
                 ? analyticsReport.recommendations[0].title
-                : 'Descubre tus gastos hormiga, día pico y recomendaciones de ahorro.'}
+                : 'Patrones y oportunidades de ahorro'}
             </Text>
           </View>
           <Icon name="ChevronRight" size={18} color={colors.primary} />
         </Pressable>
 
-        {/* Módulos de Valor Agregado (HU-11: RF-015, RF-016, RF-017) */}
+        {/* Herramientas */}
         <View style={styles.section}>
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>MÓDULOS DE VALOR AGREGADO</Text>
-            <Text style={styles.sectionHint}>Módulos adicionales</Text>
+            <Text style={styles.sectionTitle}>HERRAMIENTAS</Text>
           </View>
 
-          {/* Reporte mensual por establecimiento (RF-017) */}
+          {/* Reporte mensual por establecimiento */}
           <Pressable
             onPress={() => router.push('/merchant-report')}
             style={({ pressed }) => [
@@ -304,38 +301,20 @@ export function DashboardScreen() {
                 <Icon name="Store" size={18} color={colors.secondary} />
               </View>
               <View style={styles.insightsContent}>
-                <View style={styles.insightsHeaderRow}>
-                  <Text style={styles.insightsTitle}>Reporte por establecimiento</Text>
-                  <View style={styles.rfTagPill}>
-                    <Text style={styles.rfTagText}>Reporte</Text>
-                  </View>
-                </View>
+                <Text style={styles.insightsTitle} numberOfLines={1}>
+                  Gastos por comercio
+                </Text>
                 <Text style={styles.insightsSubtitle} numberOfLines={1}>
                   {merchantReport?.topMerchantName
                     ? `Top mes: ${merchantReport.topMerchantName} (${merchantReport.topMerchantPercentage}%)`
-                    : 'Descubre en qué comercios gastas más cada mes.'}
+                    : 'Top comercios del mes'}
                 </Text>
               </View>
               <Icon name="ChevronRight" size={18} color={colors.primary} />
             </View>
-
-            {merchantReport && merchantReport.items.length > 0 && (
-              <View style={styles.topMerchantsGrid}>
-                {merchantReport.items.map((item, idx) => (
-                  <View key={item.key} style={styles.topMerchantMiniCard}>
-                    <Text style={styles.topMerchantMiniName} numberOfLines={1}>
-                      {idx + 1}. {item.merchantName}
-                    </Text>
-                    <Text style={styles.topMerchantMiniAmount} numberOfLines={1}>
-                      {formatSolesFromCents(item.totalCents)}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
           </Pressable>
 
-          {/* Fila doble: Educación financiera (RF-016) + Priorizar deudas (RF-015) */}
+          {/* Fila doble: Educación financiera + Priorizar deudas */}
           <View style={styles.valueRow}>
             <Pressable
               onPress={() => router.push('/education')}
@@ -346,17 +325,16 @@ export function DashboardScreen() {
               accessibilityRole="button"
               accessibilityLabel="Abrir educación financiera"
             >
-              <View style={styles.valueHalfHeader}>
-                <View style={[styles.valueHalfIconBox, styles.valueHalfIconInfo]}>
-                  <Icon name="GraduationCap" size={16} color={colors.info} />
-                </View>
-                <Text style={styles.valueHalfTag}>Educación</Text>
+              <View style={[styles.valueHalfIconBox, styles.valueHalfIconInfo]}>
+                <Icon name="GraduationCap" size={16} color={colors.info} />
               </View>
-              <Text style={styles.valueHalfTitle}>Educación financiera</Text>
-              <Text style={styles.valueHalfSubtitle}>
+              <Text style={styles.valueHalfTitle} numberOfLines={1}>
+                Educación financiera
+              </Text>
+              <Text style={styles.valueHalfSubtitle} numberOfLines={1}>
                 {educationSummary
                   ? `${educationSummary.readCount}/${educationSummary.totalCount} tips leídos`
-                  : 'Tips para universitarios'}
+                  : 'Tips prácticos'}
               </Text>
             </Pressable>
 
@@ -369,14 +347,15 @@ export function DashboardScreen() {
               ]}
               accessibilityLabel="Abrir priorizar deudas"
             >
-              <View style={styles.valueHalfHeader}>
-                <View style={styles.valueHalfIconBox}>
-                  <Icon name="CreditCard" size={16} color={colors.primary} />
-                </View>
-                <Text style={styles.valueHalfTagSecondary}>Deudas</Text>
+              <View style={styles.valueHalfIconBox}>
+                <Icon name="CreditCard" size={16} color={colors.primary} />
               </View>
-              <Text style={styles.valueHalfTitle}>Priorizar deudas</Text>
-              <Text style={styles.valueHalfSubtitle}>Avalancha o bola de nieve</Text>
+              <Text style={styles.valueHalfTitle} numberOfLines={1}>
+                Priorizar deudas
+              </Text>
+              <Text style={styles.valueHalfSubtitle} numberOfLines={1}>
+                Plan de pago
+              </Text>
             </Pressable>
           </View>
         </View>
@@ -398,7 +377,7 @@ export function DashboardScreen() {
           {!summary || summary.categoryExpenses.length === 0 ? (
             <View style={styles.emptyCard}>
               <Icon name="PieChart" size={26} color={colors.ink3} />
-              <Text style={styles.emptyText}>Aún no has registrado gastos este mes.</Text>
+              <Text style={styles.emptyText}>Sin gastos este mes.</Text>
             </View>
           ) : (
             <View style={styles.categoryExpensesCard}>
@@ -526,8 +505,8 @@ export function DashboardScreen() {
               </View>
               <View style={styles.emptyGoalContent}>
                 <Text style={styles.emptyGoalTitle}>Sin metas activas</Text>
-                <Text style={styles.emptyGoalSubtitle}>
-                  Define un objetivo y simula tu tiempo de ahorro.
+                <Text style={styles.emptyGoalSubtitle} numberOfLines={1}>
+                  Crea tu primera meta de ahorro.
                 </Text>
               </View>
               <Pressable
@@ -637,6 +616,9 @@ const styles = StyleSheet.create({
     lineHeight: 42,
     color: colors.ink,
   },
+  balanceAmountNegative: {
+    color: colors.danger,
+  },
   balanceFooter: {
     marginTop: spacing.md,
     paddingTop: spacing.sm,
@@ -657,9 +639,9 @@ const styles = StyleSheet.create({
   },
   ctaCardHalf: {
     flex: 1,
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-    gap: spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     backgroundColor: colors.surface2,
     borderColor: colors.line,
     borderWidth: 1,

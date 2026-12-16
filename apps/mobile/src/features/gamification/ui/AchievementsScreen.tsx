@@ -135,10 +135,6 @@ export const AchievementsScreen: React.FC = () => {
   const lockedBadges = summary?.badges.filter((b) => !b.unlocked) ?? [];
   const orderedBadges: BadgeStatus[] = [...unlockedBadges, ...lockedBadges];
 
-  const completionPct = summary
-    ? Math.round((summary.unlockedCount / Math.max(1, summary.totalBadgesCount)) * 100)
-    : 0;
-
   const toneStyle = getTonePalette(summary?.motivationalMessage.tone ?? 'welcome');
 
   return (
@@ -155,8 +151,7 @@ export const AchievementsScreen: React.FC = () => {
         </Pressable>
 
         <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle}>Logros y Recompensas</Text>
-          <Text style={styles.headerSubtitle}>Progreso financiero universitario</Text>
+          <Text style={styles.headerTitle}>Logros</Text>
         </View>
 
         <View style={styles.headerCounterPill}>
@@ -202,48 +197,30 @@ export const AchievementsScreen: React.FC = () => {
                 />
               </View>
               <View style={styles.levelProgressFooter}>
-                <Text style={styles.levelProgressHint}>
+                <Text style={styles.levelProgressHint} numberOfLines={1}>
                   {summary.level.nextLevelPoints !== null
-                    ? `Te faltan ${Math.max(0, summary.level.nextLevelPoints - summary.level.currentPoints)} pts para el nivel ${summary.level.level + 1}`
-                    : '¡Alcanzaste el rango máximo!'}
+                    ? `${Math.max(0, summary.level.nextLevelPoints - summary.level.currentPoints)} pts para nivel ${summary.level.level + 1}`
+                    : '¡Rango máximo alcanzado!'}
                 </Text>
                 <Text style={styles.levelProgressPct}>{summary.level.progressPercent}%</Text>
               </View>
             </View>
 
-            {/* Métricas de Racha e Insignias */}
-            <View style={styles.statsRow}>
-              <View style={styles.statTile}>
-                <View style={styles.statTileHeader}>
-                  <Icon name="Flame" size={15} color={colors.warning} />
-                  <Text style={styles.statTileLabel}>RACHA ACTIVA</Text>
-                </View>
-                <Text style={styles.statTileValue}>
+            {/* Métrica compacta de Racha */}
+            <View style={styles.streakStrip}>
+              <View style={styles.streakStripLeft}>
+                <Icon name="Flame" size={15} color={colors.warning} />
+                <Text style={styles.streakStripValue}>
                   {summary.currentStreakDays}{' '}
-                  <Text style={styles.statTileUnit}>
-                    {summary.currentStreakDays === 1 ? 'día' : 'días'}
-                  </Text>
-                </Text>
-                <Text style={styles.statTileMeta}>
-                  Mejor racha: {summary.longestStreakDays}{' '}
-                  {summary.longestStreakDays === 1 ? 'día' : 'días'}
+                  {summary.currentStreakDays === 1 ? 'día de racha' : 'días de racha'}
                 </Text>
               </View>
-
-              <View style={styles.statTile}>
-                <View style={styles.statTileHeader}>
-                  <Icon name="Award" size={15} color={colors.secondary} />
-                  <Text style={styles.statTileLabel}>COLECCIÓN</Text>
-                </View>
-                <Text style={styles.statTileValue}>
-                  {summary.unlockedCount}{' '}
-                  <Text style={styles.statTileUnit}>/ {summary.totalBadgesCount}</Text>
-                </Text>
-                <Text style={styles.statTileMeta}>{completionPct}% desbloqueado</Text>
-              </View>
+              <Text style={styles.statTileMeta}>
+                Récord: {summary.longestStreakDays}d
+              </Text>
             </View>
 
-            {/* Mensaje Motivacional del Día (RF-019) */}
+            {/* Mensaje Motivacional del Día */}
             <View
               style={[
                 styles.motivationBox,
@@ -257,21 +234,22 @@ export const AchievementsScreen: React.FC = () => {
                 <Icon name={summary.motivationalMessage.icon} size={17} color={toneStyle.accent} />
               </View>
               <View style={styles.motivationContent}>
-                <Text style={[styles.motivationTag, { color: toneStyle.accent }]}>
-                  MENSAJE MOTIVACIONAL DEL DÍA
+                <Text style={styles.motivationTitle} numberOfLines={1}>
+                  {summary.motivationalMessage.title}
                 </Text>
-                <Text style={styles.motivationTitle}>{summary.motivationalMessage.title}</Text>
-                <Text style={styles.motivationBody}>{summary.motivationalMessage.body}</Text>
+                <Text style={styles.motivationBody} numberOfLines={2}>
+                  {summary.motivationalMessage.body}
+                </Text>
               </View>
             </View>
           </View>
         )}
 
-        {/* 2. Cuadrícula Visual de Insignias y Recompensas */}
+        {/* 2. Cuadrícula Visual de Insignias */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>INSIGNIAS Y RECOMPENSAS</Text>
+          <Text style={styles.sectionTitle}>INSIGNIAS</Text>
           <Text style={styles.sectionMeta}>
-            {unlockedBadges.length} desbloqueadas · {lockedBadges.length} pendientes
+            {unlockedBadges.length} de {summary?.totalBadgesCount ?? orderedBadges.length}
           </Text>
         </View>
 
@@ -321,7 +299,7 @@ export const AchievementsScreen: React.FC = () => {
                   <Text style={styles.badgeTitle} numberOfLines={2}>
                     {badge.title}
                   </Text>
-                  <Text style={styles.badgeDescription} numberOfLines={3}>
+                  <Text style={styles.badgeDescription} numberOfLines={2}>
                     {badge.description}
                   </Text>
 
@@ -343,8 +321,7 @@ export const AchievementsScreen: React.FC = () => {
               >
                 <View style={styles.badgeCardTopRow}>
                   <View style={styles.lockedStatusPill}>
-                    <Icon name="Lock" size={10} color={colors.ink3} />
-                    <Text style={styles.lockedStatusText}>PENDIENTE</Text>
+                    <Icon name="Lock" size={11} color={colors.ink3} />
                   </View>
                   <Text style={styles.badgePointsLocked}>+{badge.points} pts</Text>
                 </View>
@@ -356,7 +333,7 @@ export const AchievementsScreen: React.FC = () => {
                 <Text style={styles.badgeTitleLocked} numberOfLines={2}>
                   {badge.title}
                 </Text>
-                <Text style={styles.badgeHint} numberOfLines={3}>
+                <Text style={styles.badgeHint} numberOfLines={2}>
                   {badge.unlockHint}
                 </Text>
 
@@ -529,41 +506,29 @@ const styles = StyleSheet.create({
     color: colors.secondary,
     fontWeight: '700',
   },
-  statsRow: {
+  streakStrip: {
     flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  statTile: {
-    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: colors.surface2,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: radius.md,
-    padding: spacing.md,
-    gap: 4,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
   },
-  statTileHeader: {
+  streakStripLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
   },
-  statTileLabel: {
-    ...typography.labelSmall,
-    fontSize: 10,
-    color: colors.ink3,
-  },
-  statTileValue: {
-    ...typography.titleLarge,
-    fontSize: 20,
-    color: colors.ink,
-  },
-  statTileUnit: {
+  streakStripValue: {
     ...typography.bodySmall,
-    fontSize: 12,
-    color: colors.ink2,
+    color: colors.ink,
+    fontWeight: '700',
   },
   statTileMeta: {
-    ...typography.bodySmall,
+    ...typography.monoSmall,
     fontSize: 11,
     color: colors.ink3,
   },

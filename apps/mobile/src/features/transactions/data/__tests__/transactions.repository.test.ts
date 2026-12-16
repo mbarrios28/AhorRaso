@@ -2,7 +2,7 @@
  * Pruebas de integración de la validación de categorías en movimientos
  * (RF-004) y del cambio de categoría de un movimiento existente.
  */
-import { db, categories, transactions, Transaction } from '@/core/db';
+import { db, categories, profile, transactions, Transaction } from '@/core/db';
 import { eq } from 'drizzle-orm';
 import { DEV_USER_ID } from '@/core/dev/constants';
 import {
@@ -229,5 +229,67 @@ describe('flujo integrado RF-004 + RF-005 (reasignación libera la categoría)',
 
     expect(categoriesRepository.countActiveTransactions(categoryId)).toBe(0);
     expect(() => categoriesRepository.delete(DEV_USER_ID, categoryId)).not.toThrow();
+  });
+});
+
+describe('delete: soft-delete atómico y reversión de saldo', () => {
+  it('elimina un gasto (soft delete), revierte el saldo del perfil y encola outbox', () => {
+    const categoryId = expenseCategory('Cafetería');
+    db.update(profile)
+      .set({ initialBalanceCents: 10000 })
+      .where(eq(profile.id, DEV_USER_ID))
+      .run();
+
+    const tx = createExpense(categoryId, 2500);
+    const balanceAfterExpense = db
+      .select({ initialBalanceCents: profile.initialBalanceCents })
+      .from(profile)
+      .where(eq(profile.id, DEV_USER_ID))
+      .get()?.initialBalanceCents;
+    expect(balanceAfterExpense).toBe(7500);
+
+    expect(transactionsRepository.delete(DEV_USER_ID, tx.id)).toBe(true);
+    expect(transactionsRepository.getById(DEV_USER_ID, tx.id)).toBeNull();
+
+    const balanceAfterDelete = db
+      .select({ initialBalanceCents: profile.initialBalanceCents })
+      .from(profile)
+      .where(eq(profile.id, DEV_USER_ID))
+      .get()?.initialBalanceCents;
+    expect(balanceAfterDelete).toBe(10000);
+
+    const deleteEntries = getOutboxEntries('transactions', 'delete');
+    expect(deleteEntries).toHaveLength(1);
+    expect(deleteEntries[0].entityId).toBe(tx.id);
+  });
+
+  it('elimina un ingreso, descuenta su monto del saldo y respeta aislamiento por userId', () => {
+    const categoryId = incomeCategory('Trabajo extra');
+    db.update(profile)
+      .set({ initialBalanceCents: 1000 })
+      .where(eq(profile.id, DEV_USER_ID))
+      .run();
+
+    const tx = transactionsRepository.createIncome(DEV_USER_ID, {
+      amountCents: 4000,
+      occurredOn: '2026-10-02',
+      categoryId,
+      source: 'Tutoría',
+      entryMethod: 'manual',
+    });
+
+    // Otro usuario no puede eliminar ni alterar el movimiento
+    expect(transactionsRepository.delete(OTHER_USER_ID, tx.id)).toBe(false);
+    expect(transactionsRepository.getById(DEV_USER_ID, tx.id)).not.toBeNull();
+
+    expect(transactionsRepository.delete(DEV_USER_ID, tx.id)).toBe(true);
+    expect(transactionsRepository.delete(DEV_USER_ID, tx.id)).toBe(false);
+
+    const balanceAfterDelete = db
+      .select({ initialBalanceCents: profile.initialBalanceCents })
+      .from(profile)
+      .where(eq(profile.id, DEV_USER_ID))
+      .get()?.initialBalanceCents;
+    expect(balanceAfterDelete).toBe(1000);
   });
 });

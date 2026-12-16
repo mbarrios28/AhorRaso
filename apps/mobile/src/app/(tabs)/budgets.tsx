@@ -180,8 +180,8 @@ export default function BudgetsTab() {
                 <Icon name="PieChart" size={28} color={colors.ink3} />
               </View>
               <Text style={styles.emptyStateTitle}>Sin presupuestos definidos</Text>
-              <Text style={styles.emptyStateSubtitle}>
-                Establece un tope de gasto por categoría para controlar tus finanzas y prevenir sobregiros.
+              <Text style={styles.emptyStateSubtitle} numberOfLines={1}>
+                Fija un tope por categoría para evitar sobregiros.
               </Text>
               <Pressable
                 style={styles.emptyStateBtn}
@@ -203,17 +203,6 @@ export default function BudgetsTab() {
               ))}
             </View>
           )}
-        </View>
-
-        {/* Info Box */}
-        <View style={styles.infoBox}>
-          <View style={styles.infoBadge}>
-            <Text style={styles.infoBadgeText}>Presupuestos en SQLite</Text>
-          </View>
-          <Text style={styles.infoText}>
-            Presupuestos almacenados en SQLite local con control estricto de unicidad por categoría y periodo,
-            sincronizados automáticamente vía la cola Outbox.
-          </Text>
         </View>
       </ScrollView>
 

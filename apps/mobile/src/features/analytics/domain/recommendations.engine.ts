@@ -113,9 +113,9 @@ export function generateSavingsRecommendations(
         )} en ${spike.categoryName} frente a ${formatSoles(
           spike.previousMonthCents
         )} del mes anterior (+${formatSoles(spike.deltaCents)}).`,
-        actionableTip: `Establece un tope semanal en ${spike.categoryName} para recuperar al menos la mitad del sobrecosto (${formatSoles(
+        actionableTip: `Establece un tope en ${spike.categoryName} para reducir el sobrecosto en el próximo ciclo (${formatSoles(
           estimatedSavingsCents
-        )}).`,
+        )}/mes).`,
         estimatedMonthlySavingsCents: estimatedSavingsCents,
         relatedCategoryId: spike.categoryId,
         relatedCategoryName: spike.categoryName,
@@ -263,12 +263,12 @@ export function generateSavingsRecommendations(
         type: 'goal_allocation',
         priority: basePotentialSavingsCents >= 3000 ? 'high' : 'medium',
         title: `Impulsa tu meta "${primaryGoal.name}"`,
-        description: `Destinando tu ahorro potencial identificado (${formatSoles(
+        description: `Si aplicas el ahorro proyectado (${formatSoles(
           transferableCents
-        )}) avanzarías un +${progressBoostPct}% adicional hacia tu objetivo de ${formatSoles(
+        )}/mes), avanzarías un +${progressBoostPct}% mensual hacia tu objetivo de ${formatSoles(
           primaryGoal.targetAmountCents
         )}.`,
-        actionableTip: `Transfiere hoy una parte de este ahorro a tu meta "${primaryGoal.name}" para acortar tu fecha estimada.`,
+        actionableTip: `Planifica una cuota mensual en tu meta "${primaryGoal.name}" con ese recorte para acortar tu fecha estimada.`,
         estimatedMonthlySavingsCents:
           basePotentialSavingsCents > 0 ? 0 : transferableCents,
         relatedGoalId: primaryGoal.id,

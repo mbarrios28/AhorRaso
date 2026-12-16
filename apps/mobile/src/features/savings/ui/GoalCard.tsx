@@ -8,12 +8,14 @@ import { formatSimulationPeriodLabel } from '../domain/simulation';
 export interface GoalCardProps {
   goal: SavingsGoalWithSimulation;
   onAddProgress: (goal: SavingsGoalWithSimulation) => void;
+  onEdit?: (goal: SavingsGoalWithSimulation) => void;
   onDelete: (goal: SavingsGoalWithSimulation) => void;
 }
 
 export const GoalCard: React.FC<GoalCardProps> = ({
   goal,
   onAddProgress,
+  onEdit,
   onDelete,
 }) => {
   const currentSol = (goal.currentAmountCents / 100).toFixed(2);
@@ -76,6 +78,18 @@ export const GoalCard: React.FC<GoalCardProps> = ({
               style={[styles.iconBtn, styles.addBtn]}
             >
               <Icon name="Plus" size={16} color={colors.primary} />
+            </Pressable>
+          )}
+
+          {onEdit && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Editar meta ${goal.name}`}
+              hitSlop={8}
+              onPress={() => onEdit(goal)}
+              style={styles.iconBtn}
+            >
+              <Icon name="Pencil" size={15} color={colors.ink2} />
             </Pressable>
           )}
 

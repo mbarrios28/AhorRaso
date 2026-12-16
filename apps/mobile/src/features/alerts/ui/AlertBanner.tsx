@@ -52,10 +52,11 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({ alerts, onDismiss }) =
             </View>
 
             <View style={styles.textContainer}>
-              <Text style={[styles.title, { color: bannerColor }]}>{title}</Text>
-              <Text style={styles.message}>
-                Has consumido S/ {spentFormatted} de tu tope de S/ {limitFormatted} (
-                {alert.currentPercent}%).
+              <Text style={[styles.title, { color: bannerColor }]} numberOfLines={1}>
+                {title}
+              </Text>
+              <Text style={styles.message} numberOfLines={1}>
+                S/ {spentFormatted} de S/ {limitFormatted} ({alert.currentPercent}%)
               </Text>
             </View>
 
